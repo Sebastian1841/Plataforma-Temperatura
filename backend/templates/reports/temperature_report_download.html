@@ -236,11 +236,26 @@
     td {
       border: 1px solid #d1d5db;
       padding: 6px;
+
+      /* ✅ centrado general */
+      text-align: center;
+      vertical-align: middle;
     }
 
     th {
       background: #102372;
       color: white;
+    }
+
+    /* ✅ MODIFICADO: Fecha / Hora centrado también */
+    td.fecha-cell {
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* ✅ Dispositivo sin saltos raros */
+    tbody td:first-child {
+      white-space: nowrap;
     }
 
     .table-page-break {
@@ -317,20 +332,14 @@
           </p>
         </div>
 
-        <!-- ✅ Badges dinámicos (hasta 4) -->
+        <!-- ✅ Badges dinámicos (según series filtradas) -->
         <div class="badge-wrap">
-          {% if g.t1 is defined %}
-          <span class="badge"><span class="badge-dot" style="background:#EF4444"></span>Temperatura 1</span>
-          {% endif %}
-          {% if g.t2 is defined %}
-          <span class="badge"><span class="badge-dot" style="background:#3B82F6"></span>Temperatura 2</span>
-          {% endif %}
-          {% if g.t3 is defined %}
-          <span class="badge"><span class="badge-dot" style="background:#22C55E"></span>Temperatura 3</span>
-          {% endif %}
-          {% if g.t4 is defined %}
-          <span class="badge"><span class="badge-dot" style="background:#F97316"></span>Temperatura 4</span>
-          {% endif %}
+          {% for s in (g.series or []) %}
+          <span class="badge">
+            <span class="badge-dot" style="background:{{ s.color }}"></span>
+            {{ s.label }}
+          </span>
+          {% endfor %}
         </div>
       </div>
 
@@ -340,193 +349,125 @@
         </div>
       </div>
 
-
       <script>
         (function () {
           const canvas = document.getElementById("chart{{ loop.index }}");
           if (!canvas) return;
 
           // ====== Labels ======
-          const rawLabels = {{ g.fechas | tojson }};
+          const rawLabels = {{ (g.fechas or[]) | tojson
+        }};
 
-          // ====== Temps (hasta 4) ======
-          // si no existe, queda null
-          const rawT1 = {% if g.t1 is defined %} {{ g.t1 | tojson }} {% else %} null {% endif %};
-          const rawT2 = {% if g.t2 is defined %} {{ g.t2 | tojson }} {% else %} null {% endif %};
-          const rawT3 = {% if g.t3 is defined %} {{ g.t3 | tojson }} {% else %} null {% endif %};
-          const rawT4 = {% if g.t4 is defined %} {{ g.t4 | tojson }} {% else %} null {% endif %};
+        // ====== Series dinámicas ======
+        // Esperado: [{key,label,color,data:[...]}, ...]
+        const rawSeries = {{ (g.series or[]) | tojson }};
 
-          const toNum = (v) => {
-            if (v === null || v === undefined || v === "") return null;
-            const n = (typeof v === "string") ? Number(v.replace(",", ".")) : Number(v);
-            return Number.isFinite(n) ? n : null;
-          };
+        const toNum = (v) => {
+          if (v === null || v === undefined || v === "") return null;
+          const n = (typeof v === "string") ? Number(v.replace(",", ".")) : Number(v);
+          return Number.isFinite(n) ? n : null;
+        };
 
-          const mapArr = (arr) => Array.isArray(arr) ? arr.map(toNum) : null;
+        const series = Array.isArray(rawSeries) ? rawSeries.map(s => ({
+          key: s.key,
+          label: s.label,
+          color: s.color || "#3B82F6",
+          data: Array.isArray(s.data) ? s.data.map(toNum) : []
+        })) : [];
 
-          const t1 = mapArr(rawT1);
-          const t2 = mapArr(rawT2);
-          const t3 = mapArr(rawT3);
-          const t4 = mapArr(rawT4);
+        // ====== Ordenar por fecha ASC (manteniendo todo alineado) ======
+        const pairs = rawLabels.map((label, i) => {
+          const obj = { label, t: new Date(label).getTime() };
+          series.forEach(s => { obj[s.key] = (s.data[i] !== undefined ? s.data[i] : null); });
+          return obj;
+        });
 
-          // ====== Ordenar por fecha ASC (manteniendo todo alineado) ======
-          const pairs = rawLabels.map((label, i) => ({
-            label,
-            t: new Date(label).getTime(),
-            v1: t1 ? t1[i] : null,
-            v2: t2 ? t2[i] : null,
-            v3: t3 ? t3[i] : null,
-            v4: t4 ? t4[i] : null
-          }));
+        pairs.sort((a, b) => a.t - b.t);
 
-          pairs.sort((a, b) => a.t - b.t);
+        const labels = pairs.map(p => p.label);
 
-          const labels = pairs.map(p => p.label);
-          const v1 = pairs.map(p => p.v1);
-          const v2 = pairs.map(p => p.v2);
-          const v3 = pairs.map(p => p.v3);
-          const v4 = pairs.map(p => p.v4);
+        // ====== Datasets dinámicos ======
+        const datasets = series.map(s => ({
+          label: s.label,
+          data: pairs.map(p => (p[s.key] !== undefined ? p[s.key] : null)),
+          borderColor: s.color,
+          backgroundColor: "rgba(0,0,0,0)",
+          fill: false,
+          borderWidth: 3,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 6,
+          pointHoverBackgroundColor: s.color,
+          pointHoverBorderColor: "#ffffff",
+          pointHoverBorderWidth: 3,
+          spanGaps: true
+        }));
 
-          // ====== Paleta MUY distinta (solo 4) ======
-          const COLORS = {
-            t1: { border: "#EF4444", bg: "rgba(239, 68, 68, 0.12)" },   // rojo
-            t2: { border: "#3B82F6", bg: "rgba(59, 130, 246, 0.12)" },  // azul
-            t3: { border: "#22C55E", bg: "rgba(34, 197, 94, 0.12)" },   // verde
-            t4: { border: "#F97316", bg: "rgba(249, 115, 22, 0.12)" }   // naranjo
-          };
+        // Evita duplicados si el html se re-renderiza
+        if (canvas.__chart) {
+          canvas.__chart.destroy();
+          canvas.__chart = null;
+        }
 
-          // ====== Datasets dinámicos ======
-          const datasets = [];
-
-          if (t1) datasets.push({
-            label: "Temperatura 1",
-            data: v1,
-            borderColor: COLORS.t1.border,
-            backgroundColor: COLORS.t1.bg,
-            fill: false,
-            borderWidth: 3,
-            tension: 0.4,
-            pointRadius: 0,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: COLORS.t1.border,
-            pointHoverBorderColor: "#ffffff",
-            pointHoverBorderWidth: 3,
-            spanGaps: true
-          });
-
-          if (t2) datasets.push({
-            label: "Temperatura 2",
-            data: v2,
-            borderColor: COLORS.t2.border,
-            backgroundColor: COLORS.t2.bg,
-            fill: false,
-            borderWidth: 3,
-            tension: 0.4,
-            pointRadius: 0,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: COLORS.t2.border,
-            pointHoverBorderColor: "#ffffff",
-            pointHoverBorderWidth: 3,
-            spanGaps: true
-          });
-
-          if (t3) datasets.push({
-            label: "Temperatura 3",
-            data: v3,
-            borderColor: COLORS.t3.border,
-            backgroundColor: COLORS.t3.bg,
-            fill: false,
-            borderWidth: 3,
-            tension: 0.4,
-            pointRadius: 0,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: COLORS.t3.border,
-            pointHoverBorderColor: "#ffffff",
-            pointHoverBorderWidth: 3,
-            spanGaps: true
-          });
-
-          if (t4) datasets.push({
-            label: "Temperatura 4",
-            data: v4,
-            borderColor: COLORS.t4.border,
-            backgroundColor: COLORS.t4.bg,
-            fill: false,
-            borderWidth: 3,
-            tension: 0.4,
-            pointRadius: 0,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: COLORS.t4.border,
-            pointHoverBorderColor: "#ffffff",
-            pointHoverBorderWidth: 3,
-            spanGaps: true
-          });
-
-          // Evita duplicados si el html se re-renderiza
-          if (canvas.__chart) {
-            canvas.__chart.destroy();
-            canvas.__chart = null;
-          }
-
-          const chart = new Chart(canvas, {
-            type: "line",
-            data: { labels, datasets },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              animation: false,
-              interaction: { mode: "index", intersect: false },
-              plugins: {
-                legend: {
-                  display: true,
-                  position: "top",
-                  align: "end",
-                  labels: {
-                    usePointStyle: true,
-                    pointStyle: "circle",
-                    padding: 20,
-                    font: { size: 11, weight: "600" },
-                    color: "#475569"
-                  }
-                },
-                tooltip: {
-                  mode: "index",
-                  intersect: false,
-                  backgroundColor: "#1e293b",
-                  titleFont: { size: 12, weight: "bold" },
-                  bodyFont: { size: 12 },
-                  padding: 12,
-                  cornerRadius: 10,
-                  displayColors: true,
-                  callbacks: {
-                    label: (item) => ` ${item.dataset.label}: ${item.raw}°C`
-                  }
+        const chart = new Chart(canvas, {
+          type: "line",
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                position: "top",
+                align: "end",
+                labels: {
+                  usePointStyle: true,
+                  pointStyle: "circle",
+                  padding: 20,
+                  font: { size: 11, weight: "600" },
+                  color: "#475569"
                 }
               },
-              scales: {
-                x: {
-                  grid: { display: false },
-                  ticks: {
-                    maxTicksLimit: 8,
-                    color: "#94a3b8",
-                    font: { size: 10, weight: "500" }
-                  }
-                },
-                y: {
-                  border: { display: false },
-                  grid: { color: "#f1f5f9" },
-                  ticks: {
-                    color: "#94a3b8",
-                    font: { size: 10, weight: "500" },
-                    callback: v => v + "°"
-                  }
+              tooltip: {
+                mode: "index",
+                intersect: false,
+                backgroundColor: "#1e293b",
+                titleFont: { size: 12, weight: "bold" },
+                bodyFont: { size: 12 },
+                padding: 12,
+                cornerRadius: 10,
+                displayColors: true,
+                callbacks: {
+                  label: (item) => ` ${item.dataset.label}: ${item.raw}°C`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: {
+                  maxTicksLimit: 8,
+                  color: "#94a3b8",
+                  font: { size: 10, weight: "500" }
+                }
+              },
+              y: {
+                border: { display: false },
+                grid: { color: "#f1f5f9" },
+                ticks: {
+                  color: "#94a3b8",
+                  font: { size: 10, weight: "500" },
+                  callback: v => v + "°"
                 }
               }
             }
-          });
+          }
+        });
 
-          canvas.__chart = chart;
-        })();
+        canvas.__chart = chart;
+        }) ();
       </script>
     </div>
 
@@ -540,10 +481,9 @@
             <tr>
               <th>Dispositivo</th>
               <th>Fecha / Hora</th>
-              {% if g.t1 is defined %}<th>Temperatura 1 (°C)</th>{% endif %}
-              {% if g.t2 is defined %}<th>Temperatura 2 (°C)</th>{% endif %}
-              {% if g.t3 is defined %}<th>Temperatura 3 (°C)</th>{% endif %}
-              {% if g.t4 is defined %}<th>Temperatura 4 (°C)</th>{% endif %}
+              {% for s in (g.series or []) %}
+              <th>{{ s.label }} (°C)</th>
+              {% endfor %}
             </tr>
           </thead>
 
@@ -553,10 +493,9 @@
               <td>{{ g.dispositivo }}</td>
               <td class="fecha-cell">{{ g.fechas[i] }}</td>
 
-              {% if g.t1 is defined %}<td>{{ g.t1[i] }}</td>{% endif %}
-              {% if g.t2 is defined %}<td>{{ g.t2[i] }}</td>{% endif %}
-              {% if g.t3 is defined %}<td>{{ g.t3[i] }}</td>{% endif %}
-              {% if g.t4 is defined %}<td>{{ g.t4[i] }}</td>{% endif %}
+              {% for s in (g.series or []) %}
+              <td>{{ s.data[i] }}</td>
+              {% endfor %}
             </tr>
             {% endfor %}
           </tbody>

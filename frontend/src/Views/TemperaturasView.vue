@@ -184,6 +184,9 @@ const resultadosFiltrados = computed(() => {
 
 /* =========================
    INFORME
+   ✅ FIX: enviar params que el backend SÍ lee:
+   - single: temp_key
+   - multi:  temp_keys (repetido)
 ========================= */
 const verInforme = () => {
   if (!selectedPatentes.value.length || !fromDate.value || !toDate.value) {
@@ -196,18 +199,22 @@ const verInforme = () => {
   params.append("from_date", fromDate.value)
   params.append("to_date", toDate.value)
 
-  // ✅ single
+  // ✅ single => temp_key (ANTES: temp_type)
   if (tempType.value && tempType.value !== "all") {
-    params.append("temp_type", tempType.value)
+    params.append("temp_key", tempType.value)
   }
 
-  // ✅ opcional (si tu backend lo soporta)
-  // if (tempType.value === "all") {
-  //   (tempTypes.value || []).forEach((k) => params.append("temp_types", k))
-  // }
+  // ✅ multi => temp_keys (ANTES estaba comentado como temp_types)
+  if (tempType.value === "all") {
+    ; (tempTypes.value || []).forEach((k) => params.append("temp_keys", k))
+    // Si prefieres estilo axios: params.append("temp_keys[]", k)
+  }
 
   const baseUrl = import.meta.env.VITE_API_TEMPERATURAS_URL
-  window.open(`${baseUrl}/api/reports/temperatures/view?${params.toString()}`, "_blank")
+  window.open(
+    `${baseUrl}/api/reports/temperatures/view?${params.toString()}`,
+    "_blank"
+  )
 }
 
 /* =========================

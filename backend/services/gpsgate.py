@@ -25,6 +25,10 @@ class GpsGateService:
         * get_temperature_keys_for_range()
         * get_temperature_keys_from_rows()
         * get_temperature_keys_from_last_tracks()
+
+    ✅ IMPORTANTE:
+    - NO limitamos cantidad de variables.
+    - Las variables que aparezcan se normalizan a temperatura_N.
     """
 
     def __init__(
@@ -170,7 +174,7 @@ class GpsGateService:
 
     def _extract_index_from_key(self, key: str):
         """
-        Intenta extraer el número del sensor desde la key:
+        Extrae el número del sensor desde la key:
         temperatura1, temperatura_2, temp3, dallasTemperature4, etc.
         """
         if not key:
@@ -185,15 +189,30 @@ class GpsGateService:
 
     def _normalize_temp_key(self, raw_key: str, used_indexes: set):
         """
-        Normaliza cualquier raw_key de temperatura a formato: temperatura_N
-        - si raw_key trae número => usa ese (si no está usado)
-        - si no trae => asigna el siguiente disponible
+        Normaliza cualquier raw_key de temperatura a: temperatura_N
+
+        ✅ Mejora:
+        - Si trae número y está libre => usa ese
+        - Si trae número pero ya está ocupado => busca el siguiente libre
+        - Si NO trae número => busca el siguiente libre desde 1
         """
         idx = self._extract_index_from_key(raw_key)
-        if idx is None or idx in used_indexes:
+
+        if idx is None:
             idx = 1
             while idx in used_indexes:
                 idx += 1
+            used_indexes.add(idx)
+            return f"temperatura_{idx}"
+
+        # trae idx, pero puede estar ocupado
+        if idx in used_indexes:
+            nxt = 1
+            while nxt in used_indexes:
+                nxt += 1
+            used_indexes.add(nxt)
+            return f"temperatura_{nxt}"
+
         used_indexes.add(idx)
         return f"temperatura_{idx}"
 
@@ -203,6 +222,7 @@ class GpsGateService:
     def get_temperature_keys_from_rows(self, rows):
         """
         Lee keys aplanadas de rows y devuelve solo temperatura_*
+        ✅ SIN LIMITE
         """
         keys = set()
         for r in rows or []:
@@ -212,10 +232,13 @@ class GpsGateService:
                 if isinstance(k, str) and k.startswith("temperatura_"):
                     keys.add(k)
 
-        if not keys:
-            return ["temperatura_1"]
+        def key_sort(x):
+            try:
+                return int(x.split("_")[1])
+            except Exception:
+                return 999999
 
-        return sorted(keys, key=lambda x: int(x.split("_")[1]))
+        return sorted(keys, key=key_sort)
 
     # =========================
     # DROPDOWN: KEYS DESDE ÚLTIMOS TRACKS (SAMPLE)
@@ -224,6 +247,7 @@ class GpsGateService:
         """
         Detecta variables de temperatura mirando el último track de un sample de patentes.
         Devuelve keys NORMALIZADAS: temperatura_1, temperatura_2, ...
+        ✅ SIN LIMITE
         """
         now = time.time()
         if (
@@ -267,6 +291,7 @@ class GpsGateService:
         used = set()
         normalized = set()
 
+        # compat primero
         if "temperatura1" in found_raw or "dallasTemperature1" in found_raw:
             used.add(1)
             normalized.add("temperatura_1")
@@ -284,11 +309,13 @@ class GpsGateService:
                 continue
             normalized.add(self._normalize_temp_key(k, used))
 
-        keys = (
-            sorted(normalized, key=lambda x: int(x.split("_")[1]))
-            if normalized
-            else ["temperatura_1"]
-        )
+        def key_sort(x):
+            try:
+                return int(x.split("_")[1])
+            except Exception:
+                return 999999
+
+        keys = sorted(normalized, key=key_sort) if normalized else ["temperatura_1"]
 
         self._TEMP_KEYS_CACHE.update({"data": keys, "timestamp": now})
         return keys
@@ -322,10 +349,17 @@ class GpsGateService:
     # EXTRACT: MULTI TEMPS
     # =========================
     def _extract_temperatures_dict(self, variables: dict):
+        """
+        Retorna:
+        - temps: dict dinámico NORMALIZADO (temperatura_N)
+        - t1, t2: compat
+        - variables_disponibles: keys con valor (no None)
+        """
         variables = variables or {}
         temps = {}
         used = set()
 
+        # compat clásica
         t1 = variables.get("temperatura1")
         if t1 is None:
             t1 = variables.get("dallasTemperature1")
@@ -338,6 +372,7 @@ class GpsGateService:
         temps["temperatura_2"] = t2
         used.update({1, 2})
 
+        # dinámicas sin límite
         for k, v in variables.items():
             if not self._looks_like_temperature_key(k):
                 continue
@@ -360,9 +395,59 @@ class GpsGateService:
         return temps, t1, t2, variables_disponibles
 
     def _flatten_temperatures_to_row(self, row: dict, temps: dict):
+        # aplanar todas las temperaturas dinámicas al root
         for k, v in (temps or {}).items():
             if isinstance(k, str) and k.startswith("temperatura_"):
                 row[k] = v
+
+    # =========================
+    # (NUEVO) FILTRO DE ROWS POR KEYS
+    # Útil para reportes: mostrar solo variables seleccionadas
+    # =========================
+    def filter_rows_by_keys(self, rows, keys):
+        """
+        Deja en cada row solo las keys temperatura_* indicadas en `keys`.
+        - Mantiene siempre: fecha_hora, variables_disponibles, temperaturas (filtrado) si existe
+        """
+        if not keys:
+            return rows
+
+        allowed = set(keys)
+        out = []
+        for r in rows or []:
+            if not isinstance(r, dict):
+                continue
+
+            nr = dict(r)
+
+            # limpiar temperatura_* que no estén en allowed
+            for k in list(nr.keys()):
+                if (
+                    isinstance(k, str)
+                    and k.startswith("temperatura_")
+                    and k not in allowed
+                ):
+                    nr.pop(k, None)
+
+            # filtrar dict temperaturas si existe
+            temps = nr.get("temperaturas")
+            if isinstance(temps, dict):
+                nr["temperaturas"] = {k: v for k, v in temps.items() if k in allowed}
+
+            # recalcular disponibles
+            temps2 = nr.get("temperaturas")
+            if isinstance(temps2, dict):
+                nr["variables_disponibles"] = [
+                    k for k, v in temps2.items() if v is not None
+                ]
+                if not nr["variables_disponibles"]:
+                    nr["variables_disponibles"] = list(sorted(allowed))
+            else:
+                nr["variables_disponibles"] = list(sorted(allowed))
+
+            out.append(nr)
+
+        return out
 
     # =========================
     # TEMPERATURAS POR FECHA
@@ -384,8 +469,10 @@ class GpsGateService:
             row = {
                 "_sort": self._parse_time(utc),
                 "fecha_hora": utc_to_chile(utc),
+                # compat
                 "temperatura_1": t1,
                 "temperatura_2": t2,
+                # dinámico
                 "temperaturas": temps,
                 "variables_disponibles": available,
             }
@@ -430,8 +517,10 @@ class GpsGateService:
                 row = {
                     "_sort": self._parse_time(utc),
                     "fecha_hora": utc_to_chile(utc),
+                    # compat
                     "temperatura_1": t1,
                     "temperatura_2": t2,
+                    # dinámico
                     "temperaturas": temps,
                     "variables_disponibles": available,
                 }
@@ -486,8 +575,10 @@ class GpsGateService:
                     "user_id": user_id,
                     "surname": surname,
                     "fecha_hora": utc_to_chile(utc),
+                    # compat
                     "temperatura_1": t1,
                     "temperatura_2": t2,
+                    # dinámico
                     "temperaturas": temps,
                     "variables_disponibles": available,
                 }

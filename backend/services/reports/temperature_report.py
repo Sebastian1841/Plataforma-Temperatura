@@ -8,7 +8,6 @@ from services.gpsgate import GpsGateService
 
 class TemperatureReportService:
     def __init__(self):
-        # ✅ ahora GpsGateService() funciona leyendo GPSGATE_APP_ID / GPSGATE_GROUP_ID del .env
         self.gpsgate = GpsGateService()
 
     # =============================================================
@@ -21,11 +20,17 @@ class TemperatureReportService:
     # =============================================================
     # HELPERS
     # =============================================================
-    def _present_temp_keys(self, rows, max_keys=4):
+    def _temp_key_sort(self, k: str) -> int:
+        try:
+            return int(str(k).split("_")[1])
+        except Exception:
+            return 999999
+
+    def _present_temp_keys(self, rows):
         """
-        Devuelve lista ordenada de keys presentes en los rows:
-        ["temperatura_1","temperatura_2",...]
-        Limitado a max_keys (4).
+        Detecta keys presentes en los rows:
+        temperatura_1..temperatura_N (sin límite).
+        Ordenadas por N.
         """
         keys = set()
         for r in rows or []:
@@ -35,29 +40,96 @@ class TemperatureReportService:
                 if isinstance(k, str) and k.startswith("temperatura_"):
                     keys.add(k)
 
-        def key_sort(k):
-            try:
-                return int(k.split("_")[1])
-            except Exception:
-                return 999999
+        if not keys:
+            return []
 
-        ordered = sorted(keys, key=key_sort)
-        return ordered[: max_keys]
+        return sorted(keys, key=self._temp_key_sort)
 
-    def _slice_all(self, base_len, *arrays):
+    def _slice_list(self, arr, base_len):
+        if isinstance(arr, list):
+            return arr[:base_len]
+        return []
+
+    def _normalize_filter(self, temp_keys, allowed_prefix="temperatura_"):
         """
-        Corta todas las arrays al mismo largo base_len.
-        Si una es None, la deja None.
+        Normaliza filtro:
+        - temp_keys puede venir None, [], string, list
+        - devuelve list limpia sin duplicados y solo temperatura_N
         """
-        out = []
-        for arr in arrays:
-            out.append(arr[:base_len] if isinstance(arr, list) else None)
-        return out
+        if not temp_keys:
+            return []
+
+        if isinstance(temp_keys, str):
+            temp_keys = [temp_keys]
+
+        cleaned = []
+        seen = set()
+        for k in temp_keys:
+            if not k or not isinstance(k, str):
+                continue
+            k = k.strip()
+            if not k:
+                continue
+            if not k.startswith(allowed_prefix):
+                continue
+            if k not in seen:
+                seen.add(k)
+                cleaned.append(k)
+
+        # ordenar por el N
+        return sorted(cleaned, key=self._temp_key_sort)
+
+    def _build_series(self, data_rows, keys_ordered):
+        """
+        Devuelve lista de series para el template:
+        [{ key, label, color, data }, ...]
+        Solo incluye keys que tengan al menos un valor NO None.
+        """
+        # paleta (se cicla si hay más sensores)
+        palette = [
+            "#EF4444",  # rojo
+            "#3B82F6",  # azul
+            "#22C55E",  # verde
+            "#F97316",  # naranjo
+            "#A855F7",  # morado
+            "#06B6D4",  # cyan
+            "#F59E0B",  # ámbar
+            "#64748B",  # slate
+        ]
+
+        series_list = []
+        for i, k in enumerate(keys_ordered):
+            values = [r.get(k) for r in data_rows]
+            # si TODO es None, no la mostramos (evita columnas vacías)
+            if not any(v is not None and v != "" for v in values):
+                continue
+
+            label = f"Temperatura {self._temp_key_sort(k)}"
+            series_list.append(
+                {
+                    "key": k,
+                    "label": label,
+                    "color": palette[i % len(palette)],
+                    "data": values,
+                }
+            )
+
+        return series_list
 
     # =============================================================
     # 🔵 VISTA HTML (WEB o PDF SEGÚN export_mode)
     # =============================================================
-    def generate_html_view(self, user_ids, from_date, to_date, export_mode=False):
+    def generate_html_view(
+        self,
+        user_ids,
+        from_date,
+        to_date,
+        export_mode=False,
+        temp_keys=None,  # ✅ filtro opcional
+    ):
+        # ✅ normalizar filtro
+        temp_keys = self._normalize_filter(temp_keys)
+
         patentes = self.gpsgate.get_patentes()
         patente_map = {p["user_id"]: p["surname"] for p in patentes}
 
@@ -68,56 +140,52 @@ class TemperatureReportService:
                 user_id,
                 from_date,
                 to_date,
-                order="asc"
+                order="asc",
             )
 
             if not data:
                 return None
 
-            # ✅ Fechas
-            fechas = [str(r.get("fecha_hora", ""))[:16] for r in data if r.get("fecha_hora")]
+            # ✅ Fechas (misma cantidad que data, en el mismo orden)
+            fechas = [
+                str(r.get("fecha_hora", ""))[:16] for r in data if r.get("fecha_hora")
+            ]
 
-            # ✅ Detectar qué temperaturas existen realmente (hasta 4)
-            present_keys = self._present_temp_keys(data, max_keys=4)
-
-            # Construir series (si no existe key, queda None)
-            series = {}
-            for k in present_keys:
-                series[k] = [r.get(k) for r in data]
-
-            # Mapear a t1..t4 según índice del sensor
-            # (si falta alguna, no se incluye en el dict final)
-            t1 = series.get("temperatura_1")
-            t2 = series.get("temperatura_2")
-            t3 = series.get("temperatura_3")
-            t4 = series.get("temperatura_4")
-
-            # ✅ Alinear longitudes (por seguridad)
-            lengths = [len(fechas)]
-            for arr in (t1, t2, t3, t4):
-                if isinstance(arr, list):
-                    lengths.append(len(arr))
-
-            min_len = min(lengths) if lengths else 0
+            # si por alguna razón fechas quedó distinta a data, alineamos
+            min_len = min(len(fechas), len(data)) if fechas else len(data)
+            data = data[:min_len]
             fechas = fechas[:min_len]
-            t1, t2, t3, t4 = self._slice_all(min_len, t1, t2, t3, t4)
 
-            payload = {
+            # 1) keys presentes reales
+            present_keys = self._present_temp_keys(data)
+
+            # 2) aplicar filtro (si viene)
+            #    - si el usuario eligió temp_keys, respetamos ese orden
+            if temp_keys:
+                keys_to_use = [k for k in temp_keys if k in present_keys]
+            else:
+                keys_to_use = present_keys
+
+            if not keys_to_use:
+                # con filtro puede pasar que el dispositivo no tenga esas variables
+                return None
+
+            # 3) construir series dinámicas para el template nuevo
+            series = self._build_series(data, keys_to_use)
+
+            if not series:
+                return None
+
+            # 4) asegurar longitudes (extra seguridad)
+            base_len = len(fechas)
+            for s in series:
+                s["data"] = self._slice_list(s.get("data", []), base_len)
+
+            return {
                 "dispositivo": dispositivo,
                 "fechas": fechas,
+                "series": series,  # ✅ CLAVE PARA TU TEMPLATE NUEVO
             }
-
-            # ✅ Solo incluir las que realmente existan (esto hace que tu template use "is defined")
-            if isinstance(t1, list):
-                payload["t1"] = t1
-            if isinstance(t2, list):
-                payload["t2"] = t2
-            if isinstance(t3, list):
-                payload["t3"] = t3
-            if isinstance(t4, list):
-                payload["t4"] = t4
-
-            return payload
 
         with ThreadPoolExecutor(max_workers=6) as executor:
             results = executor.map(fetch, user_ids)
