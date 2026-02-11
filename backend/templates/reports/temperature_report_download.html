@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Informe de Temperaturas</title>
+
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f5f6fa;
+      color: #1f2937;
+      margin: 0;
+    }
+
+    header {
+      background: white;
+      padding: 25px 35px;
+      border-bottom: 4px solid #102372;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .logo {
+      height: 55px;
+      object-fit: contain;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+      color: #102372;
+    }
+
+    .meta {
+      font-size: 14px;
+      margin-top: 4px;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 30px auto;
+      padding: 0 15px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 25px;
+    }
+
+    .print-btn {
+      padding: 10px 16px;
+      background: #102372;
+      border-radius: 6px;
+      border: none;
+      color: white;
+      cursor: pointer;
+    }
+
+    /* ====== Cards Base ====== */
+    .resume-box {
+      width: 90%;
+      max-width: 1000px;
+      margin: 0 auto;
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 22px;
+    }
+
+    .resume-box h2 {
+      margin: 0 0 12px;
+      color: #102372;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    /* ====== Card estilo Vue ====== */
+    .card {
+      width: 90%;
+      max-width: 1000px;
+      margin: 0 auto;
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .card-header {
+      padding: 16px 22px;
+      background: rgba(248, 250, 252, 0.6);
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .card-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .card-title h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1f2937;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title-bar {
+      width: 8px;
+      height: 18px;
+      background: #2563eb;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .card-sub {
+      margin: 0;
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .badge-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      padding: 6px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      padding: 6px 10px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #1d4ed8;
+      background: #eff6ff;
+      border-radius: 8px;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .card-body {
+      padding: 22px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 400px;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #f1f5f9;
+      padding: 14px 22px;
+      gap: 12px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #10b981;
+    }
+
+    .hint {
+      font-size: 10px;
+      color: #94a3b8;
+      font-style: italic;
+      text-align: right;
+    }
+
+    /* ====== Tabla ====== */
+    .table-card-inner {
+      padding: 22px;
+    }
+
+    .table-title {
+      margin: 0 0 12px;
+      color: #102372;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      border: 1px solid #d1d5db;
+      padding: 6px;
+    }
+
+    th {
+      background: #102372;
+      color: white;
+    }
+
+    .table-page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+  <header>
+    <div class="header-left">
+      <img src="data:image/png;base64,{{ logo }}" class="logo">
+
+      <div>
+        <h1>Informe de Temperaturas</h1>
+        <p class="meta">
+          Período: {{ desde }} → {{ hasta }}<br>
+          <span id="generatedText"></span>
+        </p>
+      </div>
+    </div>
+
+    <button class="print-btn no-print" id="pdfButton">
+      📄 Descargar PDF
+    </button>
+  </header>
+
+  <main>
+
+    <div class="resume-box">
+      <h2>Resumen General del Reporte</h2>
+
+      <p><strong>Tipo de reporte:</strong> Control y trazabilidad de temperatura</p>
+
+      <p><strong>Dispositivos incluidos:</strong></p>
+      <ul>
+        {% for g in graficos %}
+        <li>{{ g.dispositivo }}</li>
+        {% endfor %}
+      </ul>
+
+      <p><strong>Fecha desde:</strong> {{ desde }}</p>
+      <p><strong>Fecha hasta:</strong> {{ hasta }}</p>
+
+      <p>
+        <strong>Observación:</strong>
+        Este reporte permite verificar el comportamiento térmico de las unidades
+        durante el período consultado.
+      </p>
+    </div>
+
+    {% for g in graficos %}
+    <!-- ===== CARD GRÁFICO (estilo Vue) ===== -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <h2>
+            <span class="title-bar"></span>
+            Monitoreo Térmico — {{ g.dispositivo }}
+          </h2>
+          <p class="card-sub">
+            1 unidad activa • {{ g.fechas|length }} registros
+          </p>
+        </div>
+
+        <!-- ✅ Badges dinámicos (hasta 4) -->
+        <div class="badge-wrap">
+          {% if g.t1 is defined %}
+          <span class="badge"><span class="badge-dot" style="background:#EF4444"></span>Temperatura 1</span>
+          {% endif %}
+          {% if g.t2 is defined %}
+          <span class="badge"><span class="badge-dot" style="background:#3B82F6"></span>Temperatura 2</span>
+          {% endif %}
+          {% if g.t3 is defined %}
+          <span class="badge"><span class="badge-dot" style="background:#22C55E"></span>Temperatura 3</span>
+          {% endif %}
+          {% if g.t4 is defined %}
+          <span class="badge"><span class="badge-dot" style="background:#F97316"></span>Temperatura 4</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="chart-wrap">
+          <canvas id="chart{{ loop.index }}"></canvas>
+        </div>
+      </div>
+
+
+      <script>
+        (function () {
+          const canvas = document.getElementById("chart{{ loop.index }}");
+          if (!canvas) return;
+
+          // ====== Labels ======
+          const rawLabels = {{ g.fechas | tojson }};
+
+          // ====== Temps (hasta 4) ======
+          // si no existe, queda null
+          const rawT1 = {% if g.t1 is defined %} {{ g.t1 | tojson }} {% else %} null {% endif %};
+          const rawT2 = {% if g.t2 is defined %} {{ g.t2 | tojson }} {% else %} null {% endif %};
+          const rawT3 = {% if g.t3 is defined %} {{ g.t3 | tojson }} {% else %} null {% endif %};
+          const rawT4 = {% if g.t4 is defined %} {{ g.t4 | tojson }} {% else %} null {% endif %};
+
+          const toNum = (v) => {
+            if (v === null || v === undefined || v === "") return null;
+            const n = (typeof v === "string") ? Number(v.replace(",", ".")) : Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+
+          const mapArr = (arr) => Array.isArray(arr) ? arr.map(toNum) : null;
+
+          const t1 = mapArr(rawT1);
+          const t2 = mapArr(rawT2);
+          const t3 = mapArr(rawT3);
+          const t4 = mapArr(rawT4);
+
+          // ====== Ordenar por fecha ASC (manteniendo todo alineado) ======
+          const pairs = rawLabels.map((label, i) => ({
+            label,
+            t: new Date(label).getTime(),
+            v1: t1 ? t1[i] : null,
+            v2: t2 ? t2[i] : null,
+            v3: t3 ? t3[i] : null,
+            v4: t4 ? t4[i] : null
+          }));
+
+          pairs.sort((a, b) => a.t - b.t);
+
+          const labels = pairs.map(p => p.label);
+          const v1 = pairs.map(p => p.v1);
+          const v2 = pairs.map(p => p.v2);
+          const v3 = pairs.map(p => p.v3);
+          const v4 = pairs.map(p => p.v4);
+
+          // ====== Paleta MUY distinta (solo 4) ======
+          const COLORS = {
+            t1: { border: "#EF4444", bg: "rgba(239, 68, 68, 0.12)" },   // rojo
+            t2: { border: "#3B82F6", bg: "rgba(59, 130, 246, 0.12)" },  // azul
+            t3: { border: "#22C55E", bg: "rgba(34, 197, 94, 0.12)" },   // verde
+            t4: { border: "#F97316", bg: "rgba(249, 115, 22, 0.12)" }   // naranjo
+          };
+
+          // ====== Datasets dinámicos ======
+          const datasets = [];
+
+          if (t1) datasets.push({
+            label: "Temperatura 1",
+            data: v1,
+            borderColor: COLORS.t1.border,
+            backgroundColor: COLORS.t1.bg,
+            fill: false,
+            borderWidth: 3,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: COLORS.t1.border,
+            pointHoverBorderColor: "#ffffff",
+            pointHoverBorderWidth: 3,
+            spanGaps: true
+          });
+
+          if (t2) datasets.push({
+            label: "Temperatura 2",
+            data: v2,
+            borderColor: COLORS.t2.border,
+            backgroundColor: COLORS.t2.bg,
+            fill: false,
+            borderWidth: 3,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: COLORS.t2.border,
+            pointHoverBorderColor: "#ffffff",
+            pointHoverBorderWidth: 3,
+            spanGaps: true
+          });
+
+          if (t3) datasets.push({
+            label: "Temperatura 3",
+            data: v3,
+            borderColor: COLORS.t3.border,
+            backgroundColor: COLORS.t3.bg,
+            fill: false,
+            borderWidth: 3,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: COLORS.t3.border,
+            pointHoverBorderColor: "#ffffff",
+            pointHoverBorderWidth: 3,
+            spanGaps: true
+          });
+
+          if (t4) datasets.push({
+            label: "Temperatura 4",
+            data: v4,
+            borderColor: COLORS.t4.border,
+            backgroundColor: COLORS.t4.bg,
+            fill: false,
+            borderWidth: 3,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: COLORS.t4.border,
+            pointHoverBorderColor: "#ffffff",
+            pointHoverBorderWidth: 3,
+            spanGaps: true
+          });
+
+          // Evita duplicados si el html se re-renderiza
+          if (canvas.__chart) {
+            canvas.__chart.destroy();
+            canvas.__chart = null;
+          }
+
+          const chart = new Chart(canvas, {
+            type: "line",
+            data: { labels, datasets },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: false,
+              interaction: { mode: "index", intersect: false },
+              plugins: {
+                legend: {
+                  display: true,
+                  position: "top",
+                  align: "end",
+                  labels: {
+                    usePointStyle: true,
+                    pointStyle: "circle",
+                    padding: 20,
+                    font: { size: 11, weight: "600" },
+                    color: "#475569"
+                  }
+                },
+                tooltip: {
+                  mode: "index",
+                  intersect: false,
+                  backgroundColor: "#1e293b",
+                  titleFont: { size: 12, weight: "bold" },
+                  bodyFont: { size: 12 },
+                  padding: 12,
+                  cornerRadius: 10,
+                  displayColors: true,
+                  callbacks: {
+                    label: (item) => ` ${item.dataset.label}: ${item.raw}°C`
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: {
+                    maxTicksLimit: 8,
+                    color: "#94a3b8",
+                    font: { size: 10, weight: "500" }
+                  }
+                },
+                y: {
+                  border: { display: false },
+                  grid: { color: "#f1f5f9" },
+                  ticks: {
+                    color: "#94a3b8",
+                    font: { size: 10, weight: "500" },
+                    callback: v => v + "°"
+                  }
+                }
+              }
+            }
+          });
+
+          canvas.__chart = chart;
+        })();
+      </script>
+    </div>
+
+    <!-- ===== CARD TABLA ===== -->
+    <div class="card table-page-break">
+      <div class="table-card-inner">
+        <h2 class="table-title">Registro de Datos – {{ g.dispositivo }}</h2>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Dispositivo</th>
+              <th>Fecha / Hora</th>
+              {% if g.t1 is defined %}<th>Temperatura 1 (°C)</th>{% endif %}
+              {% if g.t2 is defined %}<th>Temperatura 2 (°C)</th>{% endif %}
+              {% if g.t3 is defined %}<th>Temperatura 3 (°C)</th>{% endif %}
+              {% if g.t4 is defined %}<th>Temperatura 4 (°C)</th>{% endif %}
+            </tr>
+          </thead>
+
+          <tbody id="tbody{{ loop.index }}">
+            {% for i in range(g.fechas|length) %}
+            <tr>
+              <td>{{ g.dispositivo }}</td>
+              <td class="fecha-cell">{{ g.fechas[i] }}</td>
+
+              {% if g.t1 is defined %}<td>{{ g.t1[i] }}</td>{% endif %}
+              {% if g.t2 is defined %}<td>{{ g.t2[i] }}</td>{% endif %}
+              {% if g.t3 is defined %}<td>{{ g.t3[i] }}</td>{% endif %}
+              {% if g.t4 is defined %}<td>{{ g.t4[i] }}</td>{% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
+
+  </main>
+
+  <script>
+    document.getElementById("generatedText").innerText =
+      "Reporte generado el: " +
+      new Date().toLocaleDateString() + " " +
+      new Date().toLocaleTimeString();
+
+    document.getElementById("pdfButton").onclick = () =>
+      window.open("/api/reports/temperatures/pdf" + location.search);
+
+    // ✅ ORDENAR TODAS LAS TABLAS IGUAL QUE EL GRÁFICO (ASC)
+    (function sortAllTablesAsc() {
+      const tbodies = document.querySelectorAll('tbody[id^="tbody"]');
+      tbodies.forEach(tbody => {
+        const rows = Array.from(tbody.querySelectorAll("tr"));
+
+        rows.sort((ra, rb) => {
+          const aText = ra.querySelector(".fecha-cell")?.textContent?.trim() || "";
+          const bText = rb.querySelector(".fecha-cell")?.textContent?.trim() || "";
+          const aT = new Date(aText).getTime();
+          const bT = new Date(bText).getTime();
+          return aT - bT;
+        });
+
+        rows.forEach(r => tbody.appendChild(r));
+      });
+    })();
+  </script>
+
+</body>
+
+</html>

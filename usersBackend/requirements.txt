@@ -1,0 +1,54 @@
+# ==========================
+# CORE FRAMEWORK
+# ==========================
+# Flask
+# Framework principal del backend.
+#
+# Se utiliza para:
+# - Crear la API REST
+# - Definir rutas y Blueprints
+# - Manejar middlewares
+# - Gestionar el contexto de aplicación
+flask==3.0.0
+
+
+# ==========================
+# CORS
+# ==========================
+# flask-cors
+#
+# Permite que el frontend (Vue, React, etc.)
+# consuma la API desde otro dominio o puerto.
+#
+# Ejemplo típico:
+# - Frontend: http://localhost:5173
+# - Backend:  http://localhost:5000
+flask-cors==4.0.0
+
+
+# ==========================
+# ORM / BASE DE DATOS
+# ==========================
+# flask-sqlalchemy
+#
+# Integración oficial de SQLAlchemy con Flask.
+# Se utiliza para:
+# - Definir modelos ORM
+# - Manejar sesiones de base de datos
+# - Ejecutar consultas sin SQL crudo
+# - Abstraer el motor de base de datos
+flask-sqlalchemy==3.1.1
+
+
+# ==========================
+# DRIVER POSTGRESQL
+# ==========================
+# psycopg2-binary
+#
+# Driver de PostgreSQL requerido por SQLAlchemy.
+#
+# La versión "binary":
+# - Incluye dependencias precompiladas
+# - Es ideal para entornos Docker
+# - Simplifica instalación en desarrollo
+psycopg2-binary==2.9.9

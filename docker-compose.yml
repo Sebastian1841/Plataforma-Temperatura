@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_DB: users_auth_db
+      POSTGRES_USER: roles_user
+      POSTGRES_PASSWORD: roles_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roles_user -d users_auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ======================
+  # BACKEND USUARIOS / AUTH
+  # ======================
+  usersbackend:
+    build: ./usersBackend
+    container_name: users-backend
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./usersBackend:/app
+    environment:
+      FLASK_ENV: development
+      DATABASE_URL: postgresql://roles_user:roles_pass@postgres:5432/users_auth_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ======================
+  # BACKEND TEMPERATURAS
+  # ======================
+  temperaturasbackend:
+    build: ./backend
+    container_name: temperaturas-backend
+    ports:
+      - "5001:5000"   # 👈 expuesto al host
+    volumes:
+      - ./backend:/app
+    env_file:
+      - ./backend/.env
+    environment:
+      FLASK_ENV: development
+    depends_on:
+      - usersbackend
+
+  # ======================
+  # FRONTEND (NAVEGADOR)
+  # ======================
+  frontend:
+    build: ./frontend
+    container_name: temperaturas-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      # 🔐 auth (navegador → backend usuarios)
+      VITE_API_URL: http://localhost:5000
+
+      # 🌡️ temperaturas (navegador → backend temperaturas)
+      VITE_API_TEMPERATURAS_URL: http://localhost:5001
+    depends_on:
+      - usersbackend
+      - temperaturasbackend
+
+volumes:
+  postgres_data:
