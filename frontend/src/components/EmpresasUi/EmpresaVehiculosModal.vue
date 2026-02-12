@@ -4,14 +4,12 @@
 
         <div
             class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-
             <!-- HEADER -->
-            <div class="px-8 py-6 border-b border-slate-100 flex items-center justify-between 
-                        bg-gradient-to-b from-white to-slate-50/50 sticky top-0 z-10">
-
+            <div class="px-8 py-6 border-b border-slate-100 flex items-center justify-between
+               bg-gradient-to-b from-white to-slate-50/50 sticky top-0 z-10">
                 <div class="flex items-center gap-4">
                     <div class="hidden sm:flex h-12 w-12 items-center justify-center rounded-2xl
-                               bg-indigo-600 shadow-lg shadow-indigo-200 text-white">
+                   bg-indigo-600 shadow-lg shadow-indigo-200 text-white">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
                             stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -29,46 +27,43 @@
                                 {{ empresa.razon_social }}
                             </span>
                             <span class="h-1 w-1 rounded-full bg-slate-300"></span>
+
                             <div class="flex items-center bg-indigo-50 px-2 py-0.5 rounded-md">
                                 <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wide">
                                     {{ vehiculos.length }} {{ vehiculos.length === 1 ? 'Unidad' : 'Unidades' }}
                                 </span>
                             </div>
                         </div>
+
+                        <!-- ✅ Nota: ahora se asocia automático por TAG -->
+                        <p class="text-[11px] text-slate-400 mt-1">
+                            La flota se vincula automáticamente por tag (no se agregan vehículos manualmente).
+                        </p>
                     </div>
                 </div>
 
-                <!-- ACCIONES HEADER (NUEVO BOTÓN + CERRAR) -->
-                <div class="flex items-center gap-2">
-                    <button @click="showVehiculosForm = true" class="px-3 py-2 rounded-lg text-sm font-medium
-                               bg-indigo-600 text-white
-                               hover:bg-indigo-700 transition">
-                        + Agregar vehículo
-                    </button>
-
-                    <button @click="$emit('close')" class="group p-2.5 rounded-xl border border-slate-200 bg-white text-slate-400 
-                               hover:border-slate-300 hover:text-slate-700 hover:shadow-sm 
-                               transition-all duration-200 active:scale-90">
-                        <svg xmlns="http://www.w3.org/2000/svg"
-                            class="h-5 w-5 group-hover:rotate-90 transition-transform duration-300" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
+                <!-- SOLO CERRAR -->
+                <button @click="$emit('close')" class="group p-2.5 rounded-xl border border-slate-200 bg-white text-slate-400
+                 hover:border-slate-300 hover:text-slate-700 hover:shadow-sm
+                 transition-all duration-200 active:scale-90" aria-label="Cerrar">
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                        class="h-5 w-5 group-hover:rotate-90 transition-transform duration-300" fill="none"
+                        viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
             <!-- BODY -->
             <div class="flex-1 overflow-y-auto p-6 bg-slate-50/30">
                 <div v-if="vehiculos.length" class="space-y-3">
                     <div v-for="v in vehiculos" :key="v.id" class="group relative bg-white border border-slate-200 p-4 rounded-2xl shadow-sm
-                                hover:shadow-md hover:border-indigo-200 transition-all duration-200
-                                flex items-center justify-between">
-
+                   hover:shadow-md hover:border-indigo-200 transition-all duration-200
+                   flex items-center justify-between">
                         <div class="flex items-center gap-4">
                             <div class="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500
-                                        group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
+                       group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
                                     stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -88,6 +83,7 @@
                                         {{ v.tipo }}
                                     </span>
                                 </div>
+
                                 <p class="text-xs text-slate-500 mt-0.5 font-medium">
                                     ID de flota: {{ v.vehicle_id }}
                                 </p>
@@ -115,45 +111,36 @@
                                 d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
                         </svg>
                     </div>
+
                     <h4 class="text-slate-900 font-bold">Sin flota registrada</h4>
-                    <p class="text-slate-500 text-sm mt-1 max-w-[240px]">
+                    <p class="text-slate-500 text-sm mt-1 max-w-[260px]">
                         No se encontraron vehículos vinculados a la empresa <b>{{ empresa.razon_social }}</b>.
+                    </p>
+                    <p class="text-slate-400 text-[12px] mt-2 max-w-[320px]">
+                        Verifica que el tag de la empresa esté configurado correctamente para que el sistema asocie la
+                        flota.
                     </p>
                 </div>
             </div>
 
-            <!-- FOOTER (SIN CAMBIOS) -->
+            <!-- FOOTER -->
             <div class="px-8 py-5 bg-white border-t border-slate-100 flex justify-end">
                 <button @click="$emit('close')" class="w-full sm:w-auto px-6 py-2 rounded-lg
-                       text-sm font-medium cursor-pointer
-                       text-slate-700 bg-slate-100
-                       hover:bg-slate-200 transition active:scale-95">
+                 text-sm font-medium cursor-pointer
+                 text-slate-700 bg-slate-100
+                 hover:bg-slate-200 transition active:scale-95">
                     Cerrar
                 </button>
             </div>
         </div>
-
-        <!-- MODAL GESTIÓN VEHÍCULOS -->
-        <EmpresaVehiculosFormModal v-if="showVehiculosForm" :vehiculos="vehiculos" @close="showVehiculosForm = false" />
     </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import EmpresaVehiculosFormModal from '@/components/EmpresasUi/EmpresaVehiculosFormModal.vue'
-
 defineProps({
-    empresa: {
-        type: Object,
-        required: true
-    },
-    vehiculos: {
-        type: Array,
-        default: () => []
-    }
+    empresa: { type: Object, required: true },
+    vehiculos: { type: Array, default: () => [] }
 })
 
-defineEmits(['close'])
-
-const showVehiculosForm = ref(false)
+defineEmits(["close"])
 </script>

@@ -32,7 +32,6 @@ def seed_roles_and_admin():
     # Permisos comunes del sistema
     base_permissions = [
         "dashboard.ver",
-
         # 🌡️ Temperaturas
         "temperaturas.ver",
         "temperaturas.exportar",
@@ -48,7 +47,6 @@ def seed_roles_and_admin():
         "usuarios.crear",
         "usuarios.editar",
         "usuarios.eliminar",
-
         # Empresas
         "empresas.ver",
         "empresas.crear",
@@ -106,11 +104,16 @@ def seed_roles_and_admin():
     # EMPRESA SISTEMA
     # ======================
 
-    system_empresa = Empresa.query.filter_by(app_id="SYSTEM").first()
+    # ✅ NUEVO: Empresa interna ahora se identifica por TAG (solo números)
+    # Puedes cambiar el tag del sistema si quieres (ej: "999999")
+    SYSTEM_TAG = "0"
+
+    system_empresa = Empresa.query.filter_by(tag=SYSTEM_TAG).first()
 
     if not system_empresa:
         system_empresa = Empresa(
-            app_id="SYSTEM",
+            # ✅ NUEVO: tag numérico (reemplaza app_id)
+            tag=SYSTEM_TAG,
             razon_social="Sistema Interno",
             rut="00.000.000-0",
             casa_matriz="Sistema",
@@ -118,6 +121,13 @@ def seed_roles_and_admin():
             is_active=True,
         )
         db.session.add(system_empresa)
+    else:
+        # ✅ Idempotencia: si ya existe, aseguramos que mantenga datos base
+        system_empresa.razon_social = system_empresa.razon_social or "Sistema Interno"
+        system_empresa.rut = system_empresa.rut or "00.000.000-0"
+        system_empresa.casa_matriz = system_empresa.casa_matriz or "Sistema"
+        system_empresa.email = system_empresa.email or "sistema@interno.local"
+        system_empresa.is_active = True
 
     # Asegura IDs disponibles
     db.session.flush()

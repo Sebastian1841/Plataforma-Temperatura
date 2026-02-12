@@ -91,7 +91,8 @@
           <thead class="text-[12px] uppercase tracking-wide sticky top-0 z-10">
             <tr class="bg-[#102372] text-white">
 
-              <th v-if="showDevice" class="p-2.5 text-left font-semibold cursor-pointer select-none group"
+              <!-- ✅ CENTRADO -->
+              <th v-if="showDevice" class="p-2.5 text-center font-semibold cursor-pointer select-none group"
                 @click="setSort('dispositivo')">
                 Dispositivo
                 <span class="ml-1 opacity-0 group-hover:opacity-100">
@@ -101,7 +102,9 @@
                 </span>
               </th>
 
-              <th class="p-2.5 text-left font-semibold cursor-pointer select-none group" @click="setSort('fecha_hora')">
+              <!-- ✅ CENTRADO -->
+              <th class="p-2.5 text-center font-semibold cursor-pointer select-none group"
+                @click="setSort('fecha_hora')">
                 Fecha / Hora
                 <span class="ml-1 opacity-0 group-hover:opacity-100">
                   {{ sortKey === 'fecha_hora'
@@ -110,9 +113,9 @@
                 </span>
               </th>
 
-              <!-- ✅ TEMPS DINÁMICAS -->
+              <!-- ✅ TEMPS DINÁMICAS (CENTRADO) -->
               <th v-for="k in tempKeys" :key="`th-${k}`"
-                class="p-2.5 text-left font-semibold cursor-pointer select-none group whitespace-nowrap"
+                class="p-2.5 text-center font-semibold cursor-pointer select-none group whitespace-nowrap"
                 @click="setSort(k)">
                 {{ prettyTempLabel(k) }}
                 <span class="ml-1 opacity-0 group-hover:opacity-100">
@@ -128,21 +131,24 @@
           <tbody>
             <tr v-for="(r, i) in paginatedData" :key="i"
               class="transition select-none even:bg-gray-50 hover:bg-[#102372]/5">
-              <td v-if="showDevice" class="p-2.5 border-b border-gray-100">
-                <span class="px-2 py-1 bg-[#102372] text-white rounded-md text-[11px] font-semibold">
+
+              <!-- ✅ CENTRADO -->
+              <td v-if="showDevice" class="p-2.5 border-b border-gray-100 text-center">
+                <span class="px-2 py-1 bg-[#102372] text-white rounded-md text-[11px] font-semibold inline-block">
                   {{ r.dispositivo }}
                 </span>
               </td>
 
-              <td class="p-2.5 border-b border-gray-100">
-                <span class="px-2 py-1 bg-gray-100 rounded-md text-[11px] font-medium text-gray-700">
+              <!-- ✅ CENTRADO -->
+              <td class="p-2.5 border-b border-gray-100 text-center">
+                <span class="px-2 py-1 bg-gray-100 rounded-md text-[11px] font-medium text-gray-700 inline-block">
                   {{ r.fecha_hora }}
                 </span>
               </td>
 
-              <!-- ✅ TEMPS DINÁMICAS -->
-              <td v-for="k in tempKeys" :key="`td-${i}-${k}`" class="p-2.5 border-b border-gray-100">
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" :class="r[k] !== null && r[k] !== undefined
+              <!-- ✅ TEMPS DINÁMICAS (CENTRADO) -->
+              <td v-for="k in tempKeys" :key="`td-${i}-${k}`" class="p-2.5 border-b border-gray-100 text-center">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-block" :class="r[k] !== null && r[k] !== undefined
                   ? 'bg-[#102372]/10 text-[#102372]'
                   : 'bg-gray-100 text-gray-500'">
                   {{ (r[k] !== null && r[k] !== undefined) ? r[k] : 'Sin dato' }}
@@ -184,7 +190,8 @@
               <thead class="text-[12px] uppercase tracking-wide sticky top-0 z-10">
                 <tr class="bg-[#102372] text-white">
 
-                  <th v-if="showDevice" class="p-2.5 text-left font-semibold cursor-pointer select-none group"
+                  <!-- ✅ CENTRADO -->
+                  <th v-if="showDevice" class="p-2.5 text-center font-semibold cursor-pointer select-none group"
                     @click="setSort('dispositivo')">
                     Dispositivo
                     <span class="ml-1 opacity-0 group-hover:opacity-100">
@@ -194,7 +201,8 @@
                     </span>
                   </th>
 
-                  <th class="p-2.5 text-left font-semibold cursor-pointer select-none group"
+                  <!-- ✅ CENTRADO -->
+                  <th class="p-2.5 text-center font-semibold cursor-pointer select-none group"
                     @click="setSort('fecha_hora')">
                     Fecha / Hora
                     <span class="ml-1 opacity-0 group-hover:opacity-100">
@@ -204,8 +212,9 @@
                     </span>
                   </th>
 
+                  <!-- ✅ TEMPS DINÁMICAS (CENTRADO) -->
                   <th v-for="k in tempKeys" :key="`th-expanded-${k}`"
-                    class="p-2.5 text-left font-semibold cursor-pointer select-none group whitespace-nowrap"
+                    class="p-2.5 text-center font-semibold cursor-pointer select-none group whitespace-nowrap"
                     @click="setSort(k)">
                     {{ prettyTempLabel(k) }}
                     <span class="ml-1 opacity-0 group-hover:opacity-100">
@@ -221,20 +230,25 @@
               <tbody>
                 <tr v-for="(r, i) in sortedData" :key="`expanded-${i}`"
                   class="transition select-none even:bg-gray-50 hover:bg-[#102372]/5">
-                  <td v-if="showDevice" class="p-2.5 border-b border-gray-100">
-                    <span class="px-2 py-1 bg-[#102372] text-white rounded-md text-[11px] font-semibold">
+
+                  <!-- ✅ CENTRADO -->
+                  <td v-if="showDevice" class="p-2.5 border-b border-gray-100 text-center">
+                    <span class="px-2 py-1 bg-[#102372] text-white rounded-md text-[11px] font-semibold inline-block">
                       {{ r.dispositivo }}
                     </span>
                   </td>
 
-                  <td class="p-2.5 border-b border-gray-100">
-                    <span class="px-2 py-1 bg-gray-100 rounded-md text-[11px] font-medium text-gray-700">
+                  <!-- ✅ CENTRADO -->
+                  <td class="p-2.5 border-b border-gray-100 text-center">
+                    <span class="px-2 py-1 bg-gray-100 rounded-md text-[11px] font-medium text-gray-700 inline-block">
                       {{ r.fecha_hora }}
                     </span>
                   </td>
 
-                  <td v-for="k in tempKeys" :key="`td-expanded-${i}-${k}`" class="p-2.5 border-b border-gray-100">
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" :class="r[k] !== null && r[k] !== undefined
+                  <!-- ✅ TEMPS DINÁMICAS (CENTRADO) -->
+                  <td v-for="k in tempKeys" :key="`td-expanded-${i}-${k}`"
+                    class="p-2.5 border-b border-gray-100 text-center">
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-block" :class="r[k] !== null && r[k] !== undefined
                       ? 'bg-[#102372]/10 text-[#102372]'
                       : 'bg-gray-100 text-gray-500'">
                       {{ (r[k] !== null && r[k] !== undefined) ? r[k] : 'Sin dato' }}

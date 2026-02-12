@@ -7,7 +7,7 @@ class Empresa(db.Model):
 
     Representa a una empresa o cliente del sistema.
     Cada empresa agrupa usuarios y se identifica de forma única
-    tanto a nivel interno como externo (GPS Gate).
+    a nivel interno (id) y a nivel operativo mediante un TAG numérico.
     """
 
     # Nombre de la tabla en la base de datos
@@ -17,12 +17,22 @@ class Empresa(db.Model):
     # IDENTIDAD
     # ======================
 
-    # Identificador único interno de la empresa
+    # Identificador único interno de la empresa (PK)
+    # Se utiliza para relaciones (FK) y operaciones internas del sistema
     id = db.Column(db.Integer, primary_key=True)
 
-    # ID de la aplicación en GPS Gate
-    # Es único por cliente y permite vincular datos externos
-    app_id = db.Column(db.String(50), unique=True, nullable=False)
+    # ✅ TAG de la empresa (SOLO NÚMEROS)
+    # Identificador operativo usado por la plataforma.
+    # Se guarda como string para:
+    # - Evitar pérdida de ceros a la izquierda (ej: "00123")
+    # - Evitar problemas de tamaño/overflow si crece
+    # - Mantener consistencia con validación en frontend/back
+    tag = db.Column(
+        db.String(20),
+        unique=True,     # No puede repetirse entre empresas
+        nullable=False,  # Obligatorio
+        index=True       # Mejora búsquedas por tag (filters / lookups)
+    )
 
     # ======================
     # DATOS LEGALES
@@ -79,11 +89,18 @@ class Empresa(db.Model):
         en la API, evitando exponer atributos internos innecesarios.
         """
         return {
+            # ID interno (PK)
             "id": self.id,
-            "app_id": self.app_id,
+
+            # ✅ TAG operativo (SOLO NÚMEROS)
+            "tag": self.tag,
+
+            # Datos legales / contacto
             "razon_social": self.razon_social,
             "rut": self.rut,
             "casa_matriz": self.casa_matriz,
             "email": self.email,
+
+            # Estado
             "is_active": self.is_active,
         }

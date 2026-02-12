@@ -25,10 +25,10 @@ class EmpresaRepository:
     @staticmethod
     def get_by_id(empresa_id):
         """
-        Obtiene una empresa a partir de su ID.
+        Obtiene una empresa a partir de su ID interno.
 
         Parámetros:
-            empresa_id (int): identificador de la empresa
+            empresa_id (int): identificador interno de la empresa
 
         Retorna:
             Empresa | None: empresa encontrada o None si no existe
@@ -36,21 +36,30 @@ class EmpresaRepository:
         return Empresa.query.get(empresa_id)
 
     @staticmethod
-    def get_by_app_id(app_id):
+    def get_by_tag(tag):
         """
-        Obtiene una empresa a partir de su app_id externo.
+        Obtiene una empresa a partir de su TAG (solo números).
 
-        Este identificador se utiliza para vincular
-        información proveniente de sistemas externos
-        como GPS Gate.
+        Este identificador se utiliza como referencia operativa
+        en la plataforma, y es único por empresa.
 
         Parámetros:
-            app_id (str): identificador externo de la empresa
+            tag (str | int): tag de la empresa (se normaliza a string)
 
         Retorna:
             Empresa | None: empresa encontrada o None si no existe
         """
-        return Empresa.query.filter_by(app_id=app_id).first()
+        # Normaliza a string y elimina cualquier carácter no numérico
+        # (defensivo: aunque el frontend ya lo valida, así evitamos basura)
+        tag = str(tag).strip()
+        tag = "".join([c for c in tag if c.isdigit()])
+
+        # Si después de sanitizar queda vacío, no buscamos nada
+        if not tag:
+            return None
+
+        # Retorna la empresa por tag
+        return Empresa.query.filter_by(tag=tag).first()
 
     @staticmethod
     def create(data):
@@ -63,6 +72,10 @@ class EmpresaRepository:
         Retorna:
             Empresa: instancia de la empresa creada
         """
+        # ✅ Sanitiza el tag si viene (debería venir siempre por ser required)
+        if "tag" in data and data["tag"] is not None:
+            data["tag"] = "".join([c for c in str(data["tag"]).strip() if c.isdigit()])
+
         # Crea la instancia del modelo Empresa usando los datos recibidos
         empresa = Empresa(**data)
 

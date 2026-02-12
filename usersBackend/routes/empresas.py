@@ -15,6 +15,9 @@ from middlewares.auth_middleware import require_permission
 # Servicio que contiene la lógica de negocio de empresas
 from services.empresa_service import EmpresaService
 
+# DB para commits en rutas que actualizan/eliminan
+from extensions import db
+
 
 # =========================
 # 🏢 BLUEPRINT EMPRESAS
@@ -23,6 +26,25 @@ from services.empresa_service import EmpresaService
 # Blueprint del módulo empresas
 # Se registra bajo el prefijo /empresas
 empresas_bp = Blueprint("empresas", __name__, url_prefix="/empresas")
+
+
+# =========================
+# 🧼 HELPERS (SANITIZACIÓN)
+# =========================
+def sanitize_numeric_tag(value):
+    """
+    Sanitiza un tag para que sea solo numérico.
+
+    - Convierte a string
+    - Elimina espacios
+    - Elimina cualquier caracter que no sea dígito
+    - Si queda vacío retorna "" (caller decide qué hacer)
+    """
+    if value is None:
+        return ""
+    s = str(value).strip()
+    s = "".join([c for c in s if c.isdigit()])
+    return s
 
 
 # =========================
@@ -73,6 +95,33 @@ def obtener_empresa(empresa_id):
 
 
 # =========================
+# 🔎 OBTENER EMPRESA POR TAG (OPCIONAL)
+# =========================
+@empresas_bp.get("/tag/<tag>")
+@require_permission("empresas.ver")
+def obtener_empresa_por_tag(tag):
+    """
+    Obtiene una empresa específica por TAG numérico.
+
+    Útil si el frontend necesita resolver una empresa desde el tag.
+    """
+    current_user = g.current_user
+
+    # Sanitiza tag (por si viene con basura)
+    tag = sanitize_numeric_tag(tag)
+
+    if not tag:
+        return jsonify({"error": "Tag inválido"}), 400
+
+    empresa = EmpresaService.obtener_empresa_por_tag(tag, current_user)
+
+    if not empresa:
+        return jsonify({"error": "Empresa no encontrada"}), 404
+
+    return jsonify(empresa.to_dict()), 200
+
+
+# =========================
 # ➕ CREAR EMPRESA
 # =========================
 @empresas_bp.post("/")
@@ -89,7 +138,18 @@ def crear_empresa():
     # Obtiene los datos enviados en el body
     data = request.get_json() or {}
 
+    # ✅ Sanitiza tag (solo números)
+    # Si el modelo ya lo exige como required, acá validamos antes de llegar al service
+    data["tag"] = sanitize_numeric_tag(data.get("tag"))
+
+    if not data["tag"]:
+        return (
+            jsonify({"error": "El tag es obligatorio y debe contener solo números"}),
+            400,
+        )
+
     # Delegación de la creación al service
+    # (idealmente el service valida duplicados y permisos)
     empresa = EmpresaService.crear_empresa(data, current_user)
 
     # Retorna la empresa creada
@@ -117,13 +177,24 @@ def editar_empresa(empresa_id):
     if not empresa:
         return jsonify({"error": "Empresa no encontrada"}), 404
 
+    # ✅ Bloqueo defensivo:
+    # Si antes existía app_id y ahora se eliminó del modelo,
+    # evitamos que el cliente intente mandarlo igual.
+    if "app_id" in data:
+        data.pop("app_id", None)
+
+    # ✅ Sanitiza tag si viene en la edición
+    if "tag" in data:
+        data["tag"] = sanitize_numeric_tag(data.get("tag"))
+        if not data["tag"]:
+            return jsonify({"error": "El tag debe contener solo números"}), 400
+
     # Actualiza dinámicamente solo los atributos existentes en el modelo
     for key, value in data.items():
         if hasattr(empresa, key):
             setattr(empresa, key, value)
 
     # Confirma los cambios en la base de datos
-    from extensions import db
     db.session.commit()
 
     # Retorna la empresa actualizada
@@ -149,7 +220,6 @@ def eliminar_empresa(empresa_id):
         return jsonify({"error": "Empresa no encontrada"}), 404
 
     # Elimina la empresa de la base de datos
-    from extensions import db
     db.session.delete(empresa)
     db.session.commit()
 

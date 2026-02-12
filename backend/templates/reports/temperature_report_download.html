@@ -355,8 +355,7 @@
           if (!canvas) return;
 
           // ====== Labels ======
-          const rawLabels = {{ (g.fechas or[]) | tojson
-        }};
+          const rawLabels = {{ (g.fechas or[]) | tojson }};
 
         // ====== Series dinámicas ======
         // Esperado: [{key,label,color,data:[...]}, ...]
