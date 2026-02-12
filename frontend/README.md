@@ -1,134 +1,184 @@
-# Mantenciones Frontend (Vue 3 + Vite)
+# Frontend - Modulo de Temperaturas (Vue 3 + Vite)
 
-Frontend de la plataforma de mantenciones. Este README explica la estructura, el flujo de autenticacion y, sobre todo, a que endpoints del backend apunta cada modulo para que puedas entender el sistema sin revisar archivo por archivo.
+Este proyecto es el frontend web del sistema. Incluye:
+- login y control de acceso por rol,
+- vistas admin (empresas, usuarios, dashboard),
+- modulo de temperaturas (tabla, filtros, reporte).
 
-## Stack
-- Vue 3 (SFC + script setup)
+Este README esta pensado para entrega tecnica: instalacion rapida, flujo funcional y conexion con backend.
+
+## 1. Stack
+- Vue 3
 - Vite
 - Vue Router
 - Tailwind CSS
+- Axios + Fetch
 
-## Requisitos
+## 2. Estructura principal
+```text
+frontend/
+|-- src/
+|   |-- Views/            # pantallas principales
+|   |-- components/       # componentes UI
+|   |-- router/           # rutas y guardias
+|   |-- services/         # servicios para backend users/auth
+|   |-- api/              # servicios para backend temperaturas
+|   |-- stores/           # estado (auth)
+|   `-- composables/      # logica reutilizable
+|-- public/
+|-- package.json
+|-- vite.config.js
+`-- README.md
+```
+
+## 3. Requisitos
 - Node.js 20+
 - npm
 
-## Como ejecutar
+## 4. Variables de entorno
+Crear `.env` o `.env.local` en `frontend/`.
+
+```env
+# Backend usuarios/auth/admin
+VITE_API_URL=http://localhost:5000
+
+# Backend temperaturas/reportes
+VITE_API_TEMPERATURAS_URL=http://localhost:5001
+```
+
+Importante:
+- Este frontend usa DOS backends, no uno solo.
+- Si falta `VITE_API_TEMPERATURAS_URL`, el modulo de temperaturas no funcionara.
+
+## 5. Ejecucion local
+Desde `frontend/`:
+
 ```bash
 npm install
 npm run dev
 ```
-El servidor se levanta en `0.0.0.0:5173` (ver `frontend/package.json`).
 
-## Docker
+Servidor frontend:
+- `http://localhost:5173`
+
+## 6. Ejecucion con Docker
+Desde `frontend/`:
+
 ```bash
-docker build -t mantenciones-frontend .
-docker run --rm -p 5173:5173 mantenciones-frontend
-```
-El `Dockerfile` ejecuta `npm run dev` y expone el puerto 5173.
-
-## Variables de entorno
-El cliente usa una URL base para el backend a traves de Vite:
-
-- `VITE_API_URL`: base para `fetch` en `frontend/src/services/api.js`.
-
-Ejemplo recomendado en `.env.local`:
-```
-VITE_API_URL=http://localhost:5000/api
+docker build -t temperaturas-frontend .
+docker run --rm -p 5173:5173 temperaturas-frontend
 ```
 
-## Integracion con Backend (mapa claro)
-La comunicacion con el backend se concentra en `frontend/src/services/`.
+En entorno completo se recomienda levantar desde la raiz del repo:
 
-### Base HTTP comun (fetch)
-Archivo: `frontend/src/services/api.js`
-- Usa `VITE_API_URL` como base.
-- Agrega `Content-Type: application/json`.
-- Si existe `localStorage.user.username`, agrega header `X-User` (el backend lo puede usar para identificar al usuario).
+```bash
+docker compose up --build
+```
 
-### Autenticacion
-Archivo: `frontend/src/services/authService.js`
-- `POST /auth/login`
-- Body: `{ username, password }`
-- Respuesta esperada (segun el frontend): `response.user` y `response.permissions`.
-- Normalizacion: si `response.user.empresa` no existe, se usa `response.user.empresa_id`.
-- Al autenticar se guarda `user` en `localStorage` via `authStore`.
+## 7. Conexion con backend (explicacion clara)
 
-### Dashboard (KPIs)
-Archivo: `frontend/src/services/dashboard.service.js`
-- `GET /dashboard/kpis`
+### 7.1 Backend de usuarios/auth (usersBackend)
+Base URL: `VITE_API_URL` (ejemplo `http://localhost:5000`)
 
-### Empresas (admin)
-Archivo: `frontend/src/services/empresaService.js`
-- `GET /empresas/`
-- `POST /empresas/`
-- `PUT /empresas/:id`
-- `DELETE /empresas/:id`
+Archivo principal de conexion:
+- `src/services/api.js`
 
-### Usuarios (admin)
-Archivo: `frontend/src/services/usersService.js`
-- `GET /users`
-- `POST /users`
-- `PUT /users/:id`
-- `DELETE /users/:id`
+Servicios que lo usan:
+- `src/services/authService.js`
+  - `POST /auth/login`
+- `src/services/dashboard.service.js`
+  - `GET /dashboard/kpis`
+- `src/services/empresaService.js`
+  - `GET /empresas/`
+  - `POST /empresas/`
+  - `PUT /empresas/:id`
+  - `DELETE /empresas/:id`
+- `src/services/usersService.js`
+  - `GET /users`
+  - `POST /users`
+  - `PUT /users/:id`
+  - `DELETE /users/:id`
 
-### Mantenciones (servicio aislado, no conectado en UI)
-Archivo: `frontend/src/services/mantenciones.service.js`
-- BaseURL fija: `http://localhost:5000/api`
-- `GET /empresas/:empresaId/mantenciones`
-- `POST /empresas/:empresaId/mantenciones`
-- `DELETE /empresas/:empresaId/mantenciones/:patente/:index`
+Detalle tecnico:
+- `api.js` usa `fetch`.
+- Incluye header `Content-Type: application/json`.
+- Si existe usuario en `localStorage`, agrega `X-User` con `username`.
 
-Nota: La vista `frontend/src/Views/MantencionesView.vue` actualmente usa datos locales simulados y no llama a este servicio. Si quieres backend real, aqui se debe reemplazar la logica local por llamadas a `mantenciones.service.js` (y alinear la baseURL con `VITE_API_URL`).
+### 7.2 Backend de temperaturas (backend)
+Base URL: `VITE_API_TEMPERATURAS_URL` (ejemplo `http://localhost:5001`)
 
-## Rutas y control de acceso
-Archivo: `frontend/src/router/index.js`
+Archivo principal de conexion:
+- `src/api/temperatureApi.js`
 
-Rutas publicas:
-- `/` Login
+Endpoints usados:
+- `GET /api/patentes`
+- `GET /api/temperaturas/variables`
+- `GET /api/temperaturas`
+- `GET /api/reports/temperatures/view`
+- `GET /api/reports/temperatures/pdf`
 
-Rutas usuario empresa:
+Vista que consume este modulo:
+- `src/Views/TemperaturasView.vue`
+
+Detalle tecnico:
+- `temperatureApi.js` usa `axios`.
+- Serializa arreglos como query repetida:
+  - `user_ids=965&user_ids=966`
+- El reporte abre una URL HTML en nueva pestana y puede descargar PDF.
+
+### 7.3 Resumen visual de integracion
+```text
+Navegador (Vue)
+  -> VITE_API_URL (http://localhost:5000)
+     -> usersBackend (auth, usuarios, empresas, dashboard)
+
+Navegador (Vue)
+  -> VITE_API_TEMPERATURAS_URL (http://localhost:5001)
+     -> backend temperaturas (patentes, historico, reportes)
+```
+
+## 8. Rutas del frontend y control de acceso
+Archivo: `src/router/index.js`
+
+Publica:
+- `/` (login)
+
+Usuario empresa:
 - `/app/:empresaId/dashboard`
-- `/app/:empresaId/mantenciones`
+- `/app/:empresaId/temperaturas`
 
-Rutas admin:
+Admin:
 - `/admin`
 - `/admin/empresas`
 - `/admin/usuarios`
-- `/admin/mantenciones`
+- `/admin/temperaturas`
 
-Guardias principales:
-- Si la ruta requiere auth y no hay `localStorage.user` -> redirige a `/`.
-- Si el rol es `admin`, no puede entrar a rutas `/app`.
-- Si la ruta tiene `:empresaId` y no coincide con `user.empresa.id`, redirige a la ruta por rol.
-- Si la ruta exige rol `admin` y el usuario no lo es, redirige a la ruta por rol.
+Reglas del guard:
+- Si requiere auth y no hay `user` en localStorage -> redirige a `/`.
+- Si es admin, no puede entrar a rutas `/app`.
+- Si la ruta lleva `:empresaId`, debe coincidir con `user.empresa.id`.
+- Si la ruta exige rol admin, usuarios normales no pueden entrar.
 
-## Estado de autenticacion y permisos
-Archivo: `frontend/src/stores/authStore.js`
-- El usuario se persiste en `localStorage` con la key `user`.
-- `authStore.isAdmin()` usa `user.role.key === "admin"`.
+## 9. Flujo de login (resumen)
+1. Usuario inicia sesion en `/`.
+2. Frontend llama `POST /auth/login` a `VITE_API_URL`.
+3. Guarda `user` en `localStorage`.
+4. Router redirige segun rol:
+   - admin -> `/admin`
+   - usuario empresa -> `/app/:empresaId/dashboard`
 
-Permisos:
-Archivo: `frontend/src/composables/usePermissions.js`
-- Lee `user.permissions` desde `localStorage`.
-- Se usa en UI de usuarios para habilitar acciones.
+## 10. Problemas comunes
+- Error de conexion al backend:
+  - Revisar puertos y `.env`.
+  - Verificar que corran ambos servicios (`5000` y `5001`).
+- Login funciona pero temperaturas no:
+  - Revisar `VITE_API_TEMPERATURAS_URL`.
+- Temperaturas sin datos:
+  - Validar que el backend de temperaturas tenga `.env` correcto y token GPSGate valido.
 
-## Estructura principal del proyecto
-```
-frontend/
-  src/
-    Views/                 # Pantallas principales (Login, Dashboard, Admin, etc.)
-    components/            # UI modular (layout, tablas, modales)
-    services/              # Llamadas al backend (fetch/axios)
-    stores/                # Estado global (auth)
-    composables/           # Hooks (dashboard, permisos)
-    router/                # Rutas y guardias
-```
+## 11. Referencias utiles
+- Config de Vite y alias `@`: `vite.config.js`
+- Config de rutas y guardias: `src/router/index.js`
+- Cliente base users/auth: `src/services/api.js`
+- Cliente temperaturas: `src/api/temperatureApi.js`
 
-## Puntos de configuracion rapida
-1. `VITE_API_URL` en `.env.local` para apuntar al backend real.
-2. `frontend/src/services/mantenciones.service.js` si quieres que las mantenciones dejen de ser simuladas.
-3. `frontend/src/router/index.js` si cambian rutas o roles.
-
-## Notas adicionales
-- Se cargan imagenes externas en varios componentes (logo y fondos), por ejemplo en `frontend/src/Views/LoginAdmin.vue` y `frontend/src/components/Layout/AppHeader.vue`.
-- Alias `@` apunta a `frontend/src` (ver `frontend/vite.config.js`).

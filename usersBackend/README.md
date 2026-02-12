@@ -1,334 +1,216 @@
-# Backend – Documentación Técnica para Desarrolladores
+# Users Backend - API de Autenticacion, Usuarios y Empresas (Flask)
 
-Este documento es la **documentación técnica oficial del backend**, pensada **exclusivamente para que otro desarrollador pueda entender, levantar y trabajar en el proyecto sin contexto previo**.
+Backend Flask que gestiona:
+- login,
+- permisos por rol,
+- CRUD de usuarios,
+- CRUD de empresas,
+- modulo temporal de mantenciones.
 
-Aquí se explica:
+Esta documentacion esta orientada a la persona que recibe el codigo para que pueda levantarlo y entenderlo rapido.
 
-* Qué hace el backend y a qué apunta
-* Cómo está organizado el proyecto
-* Cómo fluye una request de punta a punta
-* Qué endpoints existen y cómo usarlos
-* Qué reglas de negocio ya están implementadas
-* Qué partes son definitivas y cuáles son temporales
+## 1. Que hace este backend
+- Expone APIs para autenticacion y administracion.
+- Persiste datos en PostgreSQL usando SQLAlchemy.
+- Inicializa automaticamente roles base y usuario admin al arrancar.
+- Aplica seguridad por permisos en cada endpoint protegido.
 
-No es documentación académica. Es **documentación de trabajo**.
-
----
-
-## 🎯 ¿Qué es este backend?
-
-Este backend es una **API REST en Flask** que centraliza:
-
-* Autenticación de usuarios
-* Autorización por roles y permisos
-* Gestión de usuarios
-* Gestión de empresas
-* Un módulo inicial de mantenciones
-
-El frontend **no toma decisiones críticas**.
-Toda validación, seguridad y lógica vive aquí.
-
----
-
-## 🧭 ¿A qué apunta el sistema?
-
-El sistema apunta a:
-
-* Tener control total de accesos desde backend
-* Evitar lógica de permisos en frontend
-* Ser escalable (más módulos, más roles, más reglas)
-* Servir como backend base para aplicaciones empresariales
-
-El frontend solo:
-
-* Consume datos
-* Muestra UI
-* Respeta permisos entregados por la API
-
----
-
-## 🧱 Estructura del proyecto
-
-```
-app.py                → entrypoint / app factory
-config.py             → configuración por entorno
-extensions.py         → extensiones compartidas (db)
-
-models/               → modelos SQLAlchemy
-repositories/         → acceso a datos (DAL)
-services/             → lógica de negocio
-middlewares/          → auth y permisos
-routes/               → endpoints HTTP (Flask Blueprints)
-seed/                 → inicialización de datos base
+## 2. Estructura de la carpeta
+```text
+usersBackend/
+|-- app.py
+|-- config.py
+|-- extensions.py
+|-- routes/
+|   |-- auth.py
+|   |-- users.py
+|   |-- empresas.py
+|   `-- mantenciones.py
+|-- middlewares/
+|   `-- auth_middleware.py
+|-- services/
+|   |-- auth_service.py
+|   |-- user_service.py
+|   |-- empresa_service.py
+|   |-- permission_service.py
+|   `-- seed_service.py
+|-- repositories/
+|-- models/
+|-- requirements.txt
+|-- Dockerfile
+`-- README.md
 ```
 
-### Regla clave
+## 3. Requisitos
+- Python 3.10+
+- pip
+- PostgreSQL
 
-* `routes` NO contiene lógica de negocio
-* `services` NO sabe nada de HTTP
-* `repositories` NO valida reglas
+## 4. Variables de entorno
+Definir en entorno o archivo `.env` (si usas tu propio loader):
 
----
-
-## 🔄 Flujo de una request
-
-Ejemplo: `GET /users`
-
-```
-Frontend
-  → /users
-    → middleware (auth / permisos)
-      → user_service
-        → user_repo
-          → DB
+```env
+DATABASE_URL=postgresql://roles_user:roles_pass@localhost:5432/users_auth_db
+SECRET_KEY=tu_clave
+FLASK_DEBUG=true
 ```
 
-La respuesta vuelve en el orden inverso.
+Notas:
+- `DATABASE_URL` es obligatoria.
+- En Docker Compose del repo ya viene configurada para contenedores.
 
----
+## 5. Instalacion y ejecucion local
+Desde `usersBackend/`:
 
-## 🔐 Autenticación
-
-### Endpoint
-
-```
-POST /auth/login
-```
-
-### Qué hace
-
-* Valida username y password
-* Verifica hash
-* Retorna usuario + permisos efectivos
-
-### Nota para devs
-
-No hay tokens todavía.
-La autenticación actual se basa en el header:
-
-```
-X-User: username
+```powershell
+py -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+py app.py
 ```
 
-Esto es intencional y fácil de cambiar luego.
+Servidor:
+- `http://localhost:5000`
 
----
+## 6. Ejecucion con Docker
+Desde la raiz del repo:
 
-## 🔑 Autorización por permisos
-
-El acceso se controla por **permisos explícitos**.
-
-Ejemplo:
-
-```python
-@require_permission("usuarios.crear")
-def create_user():
-    ...
+```powershell
+docker compose up --build
 ```
 
-Si el permiso no existe → 403.
+Servicio esperado:
+- `usersbackend` expuesto en `http://localhost:5000`
 
-Los permisos efectivos se calculan en:
+## 7. Flujo de autenticacion y permisos
 
-* `User.get_effective_permissions()`
+### 7.1 Login
+Endpoint:
+- `POST /auth/login`
 
----
-
-## 👤 Usuarios
-
-### Usuario autenticado
-
-```
-GET /users/me
-```
-
-Endpoint clave para frontend.
-
-Devuelve:
-
-* Datos personales
-* Empresa
-* Rol
-* Permisos efectivos
-
----
-
-### CRUD de usuarios
-
-```
-GET    /users
-POST   /users
-PUT    /users/<id>
-DELETE /users/<id>
+Body:
+```json
+{
+  "username": "admin",
+  "password": "admin123"
+}
 ```
 
-### Reglas ya implementadas
+Respuesta:
+- `user`
+- `permissions` (permisos efectivos)
 
-* Username único
-* Email único
-* Rol validado
-* No auto-eliminación
+### 7.2 Autenticacion en requests protegidas
+Este backend usa autenticacion por header:
+- `X-User: <username>`
 
----
+Middlewares:
+- `require_auth`: valida usuario.
+- `require_permission("permiso")`: valida usuario + permiso.
 
-## 🏢 Empresas
+Importante:
+- No usa JWT por ahora.
+- Si no se envia `X-User`, responde `401`.
 
-### ¿Para qué sirve `empresa_id`?
+### 7.3 Permisos efectivos
+Se calculan en `models/user.py`:
+- permisos del rol
+- mas `extra_permissions`
+- menos `hidden_permissions`
 
-El campo `empresa_id` es **clave en todo el sistema** y cumple varias funciones críticas:
-
-#### 🎯 Propósito principal
-
-`empresa_id` permite **asociar usuarios y datos a una empresa específica**, habilitando un modelo **multi‑empresa (multi‑tenant)** dentro del mismo backend.
-
-Esto significa que:
-
-* Un mismo sistema puede manejar **varias empresas**
-* Cada usuario pertenece (o no) a una empresa
-* Los datos pueden **aislarse por empresa**
-
----
-
-#### 👤 En usuarios
-
-En el modelo `User`:
-
-* `empresa_id` indica **a qué empresa pertenece el usuario**
-* Un usuario **admin** puede tener `empresa_id = NULL`
-* Un usuario normal **siempre pertenece a una empresa**
-
-Esto se usa para:
-
-* Limitar qué empresa puede ver un usuario
-* Filtrar datos automáticamente
-* Aplicar reglas de acceso por contexto
-
----
-
-#### 🔐 En autorización
-
-`empresa_id` se utiliza para reglas como:
-
-* Un usuario NO admin solo puede acceder a **su propia empresa**
-* Un admin puede acceder a **todas las empresas**
-
-Ejemplo de regla real:
-
-* Si `current_user.empresa_id == empresa.id` → acceso permitido
-
-Esto evita que un usuario vea información de otra empresa.
-
----
-
-#### 🧱 En diseño del sistema
-
-Gracias a `empresa_id`, el sistema queda preparado para:
-
-* Múltiples clientes
-* Escalamiento futuro
-* Separación lógica de datos
-
-En módulos futuros (ej: mantenciones reales, reportes, dispositivos),
-**todos los datos deberían colgar de una empresa**.
-
----
-
-#### 📌 Resumen
-
-`empresa_id` es el **eje organizador del sistema**:
-
-* Define contexto
-* Controla acceso
-* Permite multi‑empresa
-* Evita fugas de información
-
-Sin `empresa_id`, el sistema no podría escalar de forma segura.
-
----
-
-### Endpoints de empresas
-
-```
-GET    /empresas
-GET    /empresas/<id>
-POST   /empresas
-PUT    /empresas/<id>
-DELETE /empresas/<id>
+Formula:
+```text
+(role.permissions + extra_permissions) - hidden_permissions
 ```
 
-### Reglas
+## 8. Endpoints principales
 
-* Solo `admin` puede modificar
-* Usuarios normales solo ven su empresa
-* `app_id` se genera solo en backend
+### Auth
+- `POST /auth/login`
 
----
+### Usuarios
+- `GET /users/me`
+- `GET /users`
+- `POST /users`
+- `PUT /users/<id>`
+- `DELETE /users/<id>`
 
-## 🛠 Mantenciones
+Permisos usados:
+- `usuarios.ver`
+- `usuarios.crear`
+- `usuarios.editar`
+- `usuarios.eliminar`
 
-### Estado actual
+Reglas relevantes:
+- username unico
+- email unico
+- rol valido
+- un usuario no puede eliminarse a si mismo
 
-Módulo funcional **pero temporal**.
+### Empresas
+- `GET /empresas/`
+- `GET /empresas/<id>`
+- `GET /empresas/tag/<tag>`
+- `POST /empresas/`
+- `PUT /empresas/<id>`
+- `DELETE /empresas/<id>`
 
-```
-GET  /empresas/<empresa_id>/mantenciones
-POST /empresas/<empresa_id>/mantenciones
-```
+Permisos usados:
+- `empresas.ver`
+- `empresas.crear`
+- `empresas.editar`
+- `empresas.eliminar`
 
-* Persistencia en memoria
-* Preparado para migrar a DB
+Reglas relevantes:
+- `tag` solo numerico
+- `tag` unico
+- solo admin puede listar/crear/editar/eliminar globalmente
 
----
+Nota tecnica importante:
+- En el codigo actual, `empresas_bp` tiene `url_prefix="/empresas"` y ademas se registra con `url_prefix="/empresas"` en `app.py`.
+- Si aparecen 404 en empresas, revisar si el prefijo efectivo queda duplicado (`/empresas/empresas/...`) segun tu configuracion final.
 
-## 🌱 Seed automático
+### Mantenciones (temporal/mock)
+- `GET /empresas/<empresa_id>/mantenciones`
+- `POST /empresas/<empresa_id>/mantenciones`
 
-Al iniciar la app:
+Estado:
+- usa diccionario en memoria
+- no persiste en base de datos
+- se pierde al reiniciar
 
-* Se crean roles
-* Se crea empresa SYSTEM
-* Se crea usuario admin
+## 9. Seed automatico al iniciar
+Al iniciar la app se ejecuta `seed_roles_and_admin()` y deja:
+- Rol `admin`
+- Rol `user`
+- Empresa interna con `tag = "0"`
+- Usuario administrador:
+  - usuario: `admin`
+  - password: `admin123`
 
-Usuario inicial:
+## 10. Conexion con frontend
+Frontend usa este backend para:
+- login,
+- dashboard,
+- usuarios,
+- empresas.
 
-```
-admin / admin123
-```
+Variable esperada en frontend:
+- `VITE_API_URL=http://localhost:5000`
 
----
+El frontend envia `X-User` en requests autenticadas (archivo `frontend/src/services/api.js`).
 
-## ⚙️ Configuración
+## 11. Problemas comunes
+- `ModuleNotFoundError`:
+  - instalar dependencias con `pip install -r requirements.txt`.
+- Error de DB al iniciar:
+  - revisar `DATABASE_URL` y que PostgreSQL este levantado.
+- `401 No autenticado`:
+  - falta header `X-User` o username inexistente.
+- `403 No autorizado`:
+  - el usuario no tiene el permiso requerido.
 
-Variables requeridas:
-
-```
-DATABASE_URL
-SECRET_KEY
-FLASK_DEBUG
-```
-
----
-
-## 🐳 Docker
-
-```
-docker build -t backend .
-docker run -p 5000:5000 backend
-```
-
----
-
-## 📌 Para el próximo dev
-
-Cosas listas:
-
-* Seguridad
-* Arquitectura
-* CRUD base
-
-Cosas pendientes:
-
-* Tokens (JWT)
-* Persistencia real de mantenciones
-* Tests
-
-Este backend está pensado para **seguir creciendo**, no para rehacerse.
+## 12. Mejoras pendientes sugeridas
+- Migrar autenticacion a JWT.
+- Migrar mantenciones mock a persistencia real.
+- Agregar tests automatizados (unitarios e integracion).

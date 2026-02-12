@@ -1,7 +1,43 @@
+# ==========================
+# CORE FRAMEWORK
+# ==========================
+# Flask: API backend, routing, blueprints, error handling.
 flask
+
+# ==========================
+# CORS
+# ==========================
+# flask-cors: permite que el frontend (Vue) consuma /api desde otro origen/puerto.
 flask-cors
+
+# ==========================
+# HTTP CLIENT
+# ==========================
+# requests: cliente HTTP para consumir la API de GPS Gate (Authorization + Session + timeout).
 requests
+
+# ==========================
+# TIMEZONES
+# ==========================
+# pytz: conversión UTC -> America/Santiago (maneja DST).
 pytz
+
+# ==========================
+# ENV / CONFIG
+# ==========================
+# python-dotenv: carga variables del archivo .env (load_dotenv()).
 python-dotenv
+
+# ==========================
+# REPORTING / CHARTS (SERVER MODE)
+# ==========================
+# matplotlib: generación de gráficos en servidor (Agg) para reportes/exports.
 matplotlib
+
+# ==========================
+# PDF EXPORT
+# ==========================
+# playwright: Chromium headless para generar PDF desde HTML (page.pdf()).
+# Nota: además de pip install, requiere instalar browsers:
+#   playwright install
 playwright

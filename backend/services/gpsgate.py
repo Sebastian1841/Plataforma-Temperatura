@@ -6,29 +6,41 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from utils.datetime_utils import utc_to_chile
 
+# Base del API GPS Gate (instancia Sinergy)
 BASE_URL = "https://www.sinergygroupchile.cl/comGpsGate/api/v.1"
 
 
 class GpsGateService:
     """
-    Servicio configurable por:
-    - application_id
-    - group_id
-    - env var del token
+    GpsGateService
 
-    ✅ Multi-temperaturas dinámicas:
-    - Devuelve temperatura_1 / temperatura_2 (compat)
-    - Devuelve también `temperaturas` (dict)
-    - APLANA keys dinámicas al root del row (para tabla Vue dinámica)
-    - Expone métodos para dropdown:
-        * get_temperature_keys()
-        * get_temperature_keys_for_range()
-        * get_temperature_keys_from_rows()
-        * get_temperature_keys_from_last_tracks()
+    Cliente/adapter hacia GPS Gate (API v.1) con:
+    - Configuración por env (token / app_id / group_id) o parámetros del constructor
+    - Cachés in-memory por instancia (TTL) para patentes, temperaturas y keys del dropdown
+    - Soporte de temperaturas dinámicas SIN LÍMITE:
+        * compat: temperatura_1 / temperatura_2
+        * dinámico: dict `temperaturas` + keys aplanadas en el root del row
 
-    ✅ IMPORTANTE:
-    - NO limitamos cantidad de variables.
-    - Las variables que aparezcan se normalizan a temperatura_N.
+    Objetivo funcional
+    - Unificar múltiples nombres de variables que vienen desde GPS Gate
+      (temperatura1, dallasTemperature1, temp3, etc.) y normalizarlas a:
+          temperatura_1, temperatura_2, ..., temperatura_N
+    - Permitir que el frontend (Vue) pueda:
+        1) Renderizar tablas dinámicas (keys en root del row)
+        2) Construir dropdowns de variables disponibles por:
+            - sample de últimos tracks
+            - rango real por user_id y fechas
+            - keys presentes en rows ya obtenidos
+
+    Configuración (ENV)
+    - GPSGATE_TOKEN (por defecto): token Authorization
+      (puedes cambiar el nombre via token_env)
+    - GPSGATE_APP_ID: application id por defecto
+    - GPSGATE_GROUP_ID: group id por defecto
+
+    Nota de caché
+    - Todos los caches viven en memoria (por proceso).
+      Si hay múltiples workers (gunicorn), cada worker tendrá su propia caché.
     """
 
     def __init__(
@@ -42,6 +54,21 @@ class GpsGateService:
         temp_keys_sample_size: int = 12,
         temp_keys_range_ttl: int = 60,  # cache por rango (rápido)
     ):
+        """
+        Args:
+            application_id (int|None): si None, se toma GPSGATE_APP_ID desde env.
+            group_id (int|None): si None, se toma GPSGATE_GROUP_ID desde env.
+            token_env (str): nombre de la env var que contiene el token.
+            patentes_ttl (int): segundos de caché para patentes del grupo.
+            temps_ttl (int): segundos de caché para temperaturas actuales.
+            temp_keys_ttl (int): segundos de caché para keys (sample últimos tracks).
+            temp_keys_sample_size (int): cuántas patentes se muestrean para detectar keys.
+            temp_keys_range_ttl (int): segundos de caché para keys por rango por usuario.
+
+        Raises:
+            RuntimeError: si faltan envs necesarias (token, app_id, group_id).
+        """
+
         # =========================
         # ✅ TOKEN
         # =========================
@@ -71,14 +98,15 @@ class GpsGateService:
         self.application_id = int(application_id)
         self.group_id = int(group_id)
 
+        # TTLs (segundos)
         self._PATENTES_TTL = patentes_ttl
         self._TEMPS_TTL = temps_ttl
 
-        # cache por instancia (así no se mezclan apps/grupos)
+        # cache por instancia (así no se mezclan apps/grupos si se crean varias instancias)
         self._PATENTES_CACHE = {"data": None, "timestamp": 0}
         self._TEMPS_CACHE = {"data": None, "timestamp": 0}
 
-        # cache keys (dropdown)
+        # cache keys (dropdown por sample de últimos tracks)
         self._TEMP_KEYS_TTL = temp_keys_ttl
         self._TEMP_KEYS_SAMPLE_SIZE = temp_keys_sample_size
         self._TEMP_KEYS_CACHE = {"data": None, "timestamp": 0}
@@ -87,6 +115,7 @@ class GpsGateService:
         self._TEMP_KEYS_RANGE_TTL = temp_keys_range_ttl
         self._TEMP_KEYS_RANGE_CACHE = {}
 
+        # Session HTTP reutilizable (keep-alive)
         self.session = requests.Session()
         self.session.headers.update({"Authorization": token})
 
@@ -94,6 +123,19 @@ class GpsGateService:
     # REQUEST BASE
     # =========================
     def _get(self, url: str):
+        """
+        GET JSON con timeout y raise_for_status.
+
+        Args:
+            url (str): URL completa.
+
+        Returns:
+            dict|list: JSON parseado.
+
+        Raises:
+            requests.HTTPError: si status code no es 2xx.
+            requests.RequestException: timeout / network errors.
+        """
         r = self.session.get(url, timeout=20)
         r.raise_for_status()
         return r.json()
@@ -102,6 +144,19 @@ class GpsGateService:
     # PATENTES / USUARIOS DEL GRUPO
     # =========================
     def get_patentes(self):
+        """
+        Obtiene patentes (user_id + surname/name) a partir del group_id de la app.
+
+        - Cacheado por TTL (patentes_ttl).
+        - Primero obtiene groups, busca el group_id, lee usersIds.
+        - Luego consulta cada user en paralelo para construir nombre/patente.
+
+        Returns:
+            list[dict]: [{ "user_id": int, "surname": str }, ...]
+
+        Raises:
+            RuntimeError: si no existe el grupo en la app.
+        """
         now = time.time()
         if (
             self._PATENTES_CACHE["data"] is not None
@@ -124,6 +179,10 @@ class GpsGateService:
             return []
 
         def fetch_user(user_id: int):
+            """
+            Consulta un usuario y retorna un objeto patente.
+            - No falla el proceso completo si un user falla.
+            """
             try:
                 user = self._get(
                     f"{BASE_URL}/applications/{self.application_id}/users/{user_id}"
@@ -141,6 +200,7 @@ class GpsGateService:
                 if r:
                     patentes.append(r)
 
+        # Orden alfabético por surname para dropdowns UX-friendly
         patentes.sort(key=lambda x: (x.get("surname") or "").lower())
 
         self._PATENTES_CACHE["data"] = patentes
@@ -151,6 +211,15 @@ class GpsGateService:
     # TIME PARSE
     # =========================
     def _parse_time(self, utc_str: str):
+        """
+        Convierte un utc ISO string a timestamp (segundos) para sorting estable.
+
+        Args:
+            utc_str (str): ejemplo "2026-02-12T12:34:56Z"
+
+        Returns:
+            float|str: timestamp si parsea, si no parsea retorna el original.
+        """
         try:
             return datetime.fromisoformat(utc_str.replace("Z", "+00:00")).timestamp()
         except Exception:
@@ -160,6 +229,23 @@ class GpsGateService:
     # DETECCIÓN: KEYS DE TEMPERATURAS (RAW)
     # =========================
     def _looks_like_temperature_key(self, key: str) -> bool:
+        """
+        Heurística para decidir si una variable (raw key) corresponde a temperatura.
+
+        Filtra:
+        - keys con "template" (ruido)
+        Acepta:
+        - contiene "temperatura"
+        - contiene "dallasTemperature"
+        - empieza con "temp"
+        - contiene " temp" (casos raros)
+
+        Args:
+            key (str)
+
+        Returns:
+            bool
+        """
         if not key:
             return False
         k = key.lower().strip()
@@ -175,7 +261,13 @@ class GpsGateService:
     def _extract_index_from_key(self, key: str):
         """
         Extrae el número del sensor desde la key:
-        temperatura1, temperatura_2, temp3, dallasTemperature4, etc.
+            temperatura1, temperatura_2, temp3, dallasTemperature4, etc.
+
+        Args:
+            key (str)
+
+        Returns:
+            int|None: número encontrado o None si no hay dígitos.
         """
         if not key:
             return None
@@ -189,12 +281,22 @@ class GpsGateService:
 
     def _normalize_temp_key(self, raw_key: str, used_indexes: set):
         """
-        Normaliza cualquier raw_key de temperatura a: temperatura_N
+        Normaliza cualquier raw_key a formato estándar: temperatura_N
 
-        ✅ Mejora:
-        - Si trae número y está libre => usa ese
-        - Si trae número pero ya está ocupado => busca el siguiente libre
-        - Si NO trae número => busca el siguiente libre desde 1
+        Reglas:
+        - Si trae número y está libre => usa ese número.
+        - Si trae número pero ya está ocupado => asigna el siguiente libre.
+        - Si NO trae número => asigna el siguiente libre desde 1.
+
+        ¿Por qué used_indexes?
+        - Para evitar colisiones cuando distintas raw keys terminan mapeando al mismo N.
+
+        Args:
+            raw_key (str): key original de GPS Gate
+            used_indexes (set[int]): índices ya utilizados para esta normalización
+
+        Returns:
+            str: temperatura_N
         """
         idx = self._extract_index_from_key(raw_key)
 
@@ -221,8 +323,16 @@ class GpsGateService:
     # =========================
     def get_temperature_keys_from_rows(self, rows):
         """
-        Lee keys aplanadas de rows y devuelve solo temperatura_*
-        ✅ SIN LIMITE
+        Extrae keys ya normalizadas (temperatura_*) desde rows aplanados.
+
+        Útil cuando ya obtuviste rows (histórico/actual) y quieres poblar el dropdown
+        sin volver a consultar GPS Gate.
+
+        Args:
+            rows (list[dict])
+
+        Returns:
+            list[str]: keys ordenadas por N. Sin límite.
         """
         keys = set()
         for r in rows or []:
@@ -245,9 +355,22 @@ class GpsGateService:
     # =========================
     def get_temperature_keys_from_last_tracks(self):
         """
-        Detecta variables de temperatura mirando el último track de un sample de patentes.
-        Devuelve keys NORMALIZADAS: temperatura_1, temperatura_2, ...
-        ✅ SIN LIMITE
+        Detecta variables de temperatura mirando el último track (tracks[-1]) de un sample
+        de patentes del grupo.
+
+        Motivo:
+        - Es rápido y sirve como "sugerencia" de variables disponibles para dropdown.
+        - No recorre histórico por fechas; solo lee variables del último track.
+
+        Cache:
+        - TTL: temp_keys_ttl
+        - sample size: temp_keys_sample_size
+
+        Returns:
+            list[str]: keys normalizadas (temperatura_1..temperatura_N)
+
+        Fallback:
+            - Si no hay patentes o no se detectan keys => ["temperatura_1"]
         """
         now = time.time()
         if (
@@ -266,6 +389,10 @@ class GpsGateService:
         found_raw = []
 
         def fetch_last_vars(p):
+            """
+            Lee variables del último track de un user_id.
+            Retorna dict variables o None si falla.
+            """
             try:
                 user_id = p["user_id"]
                 tracks = self._get(
@@ -291,7 +418,7 @@ class GpsGateService:
         used = set()
         normalized = set()
 
-        # compat primero
+        # Compat "clásica" primero (si existen raw keys típicas)
         if "temperatura1" in found_raw or "dallasTemperature1" in found_raw:
             used.add(1)
             normalized.add("temperatura_1")
@@ -299,6 +426,7 @@ class GpsGateService:
             used.add(2)
             normalized.add("temperatura_2")
 
+        # Normalización sin límite para el resto de keys detectadas
         for k in found_raw:
             if k in (
                 "temperatura1",
@@ -326,6 +454,25 @@ class GpsGateService:
     def get_temperature_keys_for_range(
         self, user_id: int, from_date: str, to_date: str
     ):
+        """
+        Retorna keys (temperatura_*) detectadas desde datos reales del rango.
+
+        Uso:
+        - Dropdown cuando el usuario ya eligió rango/usuarios.
+        - Más confiable que sample de últimos tracks.
+
+        Cache:
+        - Key: (user_id, from_date, to_date)
+        - TTL: temp_keys_range_ttl (rápido)
+
+        Args:
+            user_id (int)
+            from_date (str): ISO date/datetime compatible con datetime.fromisoformat
+            to_date (str)
+
+        Returns:
+            list[str]
+        """
         cache_key = (int(user_id), str(from_date), str(to_date))
         now = time.time()
 
@@ -343,6 +490,9 @@ class GpsGateService:
     # DROPDOWN: API SIMPLE
     # =========================
     def get_temperature_keys(self):
+        """
+        Alias simple para dropdown genérico basado en últimos tracks.
+        """
         return self.get_temperature_keys_from_last_tracks()
 
     # =========================
@@ -350,16 +500,28 @@ class GpsGateService:
     # =========================
     def _extract_temperatures_dict(self, variables: dict):
         """
-        Retorna:
-        - temps: dict dinámico NORMALIZADO (temperatura_N)
-        - t1, t2: compat
-        - variables_disponibles: keys con valor (no None)
+        Extrae temperaturas desde `variables` (GPS Gate track variables) y retorna:
+
+        - temps: dict dinámico NORMALIZADO: {"temperatura_1": x, "temperatura_2": y, ...}
+        - t1, t2: compat clásica (temperatura_1 y temperatura_2)
+        - variables_disponibles: lista de keys cuya temperatura NO es None
+
+        Reglas:
+        - Siempre setea temperatura_1 y temperatura_2 (aunque sean None) por compat.
+        - Luego agrega variables adicionales detectadas por heurística.
+        - Fallback: si ninguna tiene valor => variables_disponibles = ["temperatura_1"]
+
+        Args:
+            variables (dict): variables del track.
+
+        Returns:
+            (temps: dict, t1: any, t2: any, variables_disponibles: list[str])
         """
         variables = variables or {}
         temps = {}
         used = set()
 
-        # compat clásica
+        # Compat clásica
         t1 = variables.get("temperatura1")
         if t1 is None:
             t1 = variables.get("dallasTemperature1")
@@ -372,7 +534,7 @@ class GpsGateService:
         temps["temperatura_2"] = t2
         used.update({1, 2})
 
-        # dinámicas sin límite
+        # Dinámicas sin límite
         for k, v in variables.items():
             if not self._looks_like_temperature_key(k):
                 continue
@@ -395,7 +557,13 @@ class GpsGateService:
         return temps, t1, t2, variables_disponibles
 
     def _flatten_temperatures_to_row(self, row: dict, temps: dict):
-        # aplanar todas las temperaturas dinámicas al root
+        """
+        Aplana todas las temperaturas dinámicas al root del row.
+
+        ¿Por qué?
+        - Permite que una tabla Vue renderice columnas dinámicas automáticamente,
+          sin tener que entrar a row["temperaturas"].
+        """
         for k, v in (temps or {}).items():
             if isinstance(k, str) and k.startswith("temperatura_"):
                 row[k] = v
@@ -406,8 +574,19 @@ class GpsGateService:
     # =========================
     def filter_rows_by_keys(self, rows, keys):
         """
-        Deja en cada row solo las keys temperatura_* indicadas en `keys`.
-        - Mantiene siempre: fecha_hora, variables_disponibles, temperaturas (filtrado) si existe
+        Filtra rows para dejar SOLO las keys temperatura_* indicadas en `keys`.
+
+        Mantiene siempre:
+        - fecha_hora
+        - variables_disponibles (recalculado)
+        - temperaturas (dict filtrado) si existe
+
+        Args:
+            rows (list[dict])
+            keys (list[str]|None): si vacío, retorna rows sin cambios
+
+        Returns:
+            list[dict]: rows filtrados.
         """
         if not keys:
             return rows
@@ -420,7 +599,7 @@ class GpsGateService:
 
             nr = dict(r)
 
-            # limpiar temperatura_* que no estén en allowed
+            # Limpiar temperatura_* no permitidas
             for k in list(nr.keys()):
                 if (
                     isinstance(k, str)
@@ -429,12 +608,12 @@ class GpsGateService:
                 ):
                     nr.pop(k, None)
 
-            # filtrar dict temperaturas si existe
+            # Filtrar dict temperaturas si existe
             temps = nr.get("temperaturas")
             if isinstance(temps, dict):
                 nr["temperaturas"] = {k: v for k, v in temps.items() if k in allowed}
 
-            # recalcular disponibles
+            # Recalcular disponibles
             temps2 = nr.get("temperaturas")
             if isinstance(temps2, dict):
                 nr["variables_disponibles"] = [
@@ -453,6 +632,22 @@ class GpsGateService:
     # TEMPERATURAS POR FECHA
     # =========================
     def get_temperaturas(self, user_id: int, date: str, order: str = "asc"):
+        """
+        Obtiene tracks de un día y los transforma a rows normalizados.
+
+        Args:
+            user_id (int)
+            date (str): YYYY-MM-DD (se envía a GPS Gate como ?Date=...)
+            order (str): asc|desc
+
+        Returns:
+            list[dict]: rows con:
+              - fecha_hora (Chile)
+              - temperatura_1 / temperatura_2 (compat)
+              - temperaturas (dict completo normalizado)
+              - variables_disponibles
+              - + aplanado temperatura_N al root
+        """
         tracks = self._get(
             f"{BASE_URL}/applications/{self.application_id}/users/{user_id}/tracks?Date={date}"
         )
@@ -494,6 +689,24 @@ class GpsGateService:
     def get_temperaturas_rango(
         self, user_id: int, from_date: str, to_date: str, order: str = "asc"
     ):
+        """
+        Obtiene tracks en un rango de fechas (inclusive) consultando día por día.
+
+        Implementación:
+        - Convierte from_date/to_date con datetime.fromisoformat
+        - Itera desde inicio hasta fin (inclusive) en pasos de 1 día
+        - Para cada día: consulta tracks?Date=YYYY-MM-DD
+        - Transforma tracks a rows normalizados y luego ordena globalmente
+
+        Args:
+            user_id (int)
+            from_date (str): ISO date/datetime (ej: "2026-02-01" o "2026-02-01T00:00:00")
+            to_date (str)
+            order (str): asc|desc
+
+        Returns:
+            list[dict]: mismo formato que get_temperaturas()
+        """
         inicio = datetime.fromisoformat(from_date)
         fin = datetime.fromisoformat(to_date)
 
@@ -542,6 +755,21 @@ class GpsGateService:
     # TEMPERATURAS ACTUALES
     # =========================
     def get_temperaturas_actuales(self):
+        """
+        Obtiene "tiempo real" consultando el último track de cada patente del grupo.
+
+        Cache:
+        - TTL: temps_ttl
+        - Evita bombardear GPS Gate si la UI refresca cada pocos segundos.
+
+        Returns:
+            list[dict]: filas por user_id con:
+              - user_id, surname, fecha_hora
+              - temperatura_1 / temperatura_2 (compat)
+              - temperaturas (dict)
+              - variables_disponibles
+              - + aplanado temperatura_N al root
+        """
         now = time.time()
         if (
             self._TEMPS_CACHE["data"] is not None
@@ -553,6 +781,13 @@ class GpsGateService:
         resultados = []
 
         def fetch_last(p):
+            """
+            Worker por patente:
+            - obtiene tracks
+            - toma el último track
+            - normaliza temperaturas
+            - retorna row o None
+            """
             try:
                 user_id = p["user_id"]
                 surname = p["surname"]
